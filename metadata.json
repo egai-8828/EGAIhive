@@ -1,0 +1,6 @@
+{
+  "name": "EGAI Hive",
+  "description": "Early access registration and invitation portal for EGAI Hive. Your AI. Your Data. Your Choice.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

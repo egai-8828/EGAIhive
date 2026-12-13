@@ -1,0 +1,132 @@
+'use client';
+
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { Locale, TRANSLATIONS } from '@/lib/i18n';
+
+interface UserSummary {
+  id: string;
+  fullName: string;
+  phoneE164: string;
+  countryName: string;
+  status: string;
+}
+
+interface AdminSummary {
+  id: string;
+  email: string;
+  name: string;
+}
+
+interface AppContextValue {
+  locale: Locale;
+  setLocale: (loc: Locale) => void;
+  toggleLocale: () => void;
+  t: (typeof TRANSLATIONS)['en'] | (typeof TRANSLATIONS)['ar'];
+  isRtl: boolean;
+  userToken: string | null;
+  userProfile: UserSummary | null;
+  setUserSession: (token: string | null, user: UserSummary | null) => void;
+  adminToken: string | null;
+  adminProfile: AdminSummary | null;
+  setAdminSession: (token: string | null, admin: AdminSummary | null) => void;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+const LOCALE_EVENT = 'egai-locale-change';
+
+function subscribeLocale(callback: () => void) {
+  window.addEventListener('storage', callback);
+  window.addEventListener(LOCALE_EVENT, callback);
+  return () => {
+    window.removeEventListener('storage', callback);
+    window.removeEventListener(LOCALE_EVENT, callback);
+  };
+}
+
+function getLocaleSnapshot(): Locale {
+  try {
+    const saved = window.localStorage.getItem('egai_hive_locale');
+    return saved === 'ar' ? 'ar' : 'en';
+  } catch {
+    return 'en';
+  }
+}
+
+function getLocaleServerSnapshot(): Locale {
+  return 'en';
+}
+
+export function Providers({ children }: { children: React.ReactNode }) {
+  const locale = React.useSyncExternalStore(
+    subscribeLocale,
+    getLocaleSnapshot,
+    getLocaleServerSnapshot
+  );
+  const [userToken, setUserToken] = useState<string | null>(null);
+  const [userProfile, setUserProfile] = useState<UserSummary | null>(null);
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminProfile, setAdminProfile] = useState<AdminSummary | null>(null);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
+  }, [locale]);
+
+  const setLocale = useCallback((loc: Locale) => {
+    try {
+      window.localStorage.setItem('egai_hive_locale', loc);
+    } catch {
+      // Ignore storage access failures
+    }
+    window.dispatchEvent(new Event(LOCALE_EVENT));
+  }, []);
+
+  const toggleLocale = useCallback(() => {
+    setLocale(locale === 'en' ? 'ar' : 'en');
+  }, [locale, setLocale]);
+
+  const setUserSession = useCallback(
+    (token: string | null, user: UserSummary | null) => {
+      setUserToken(token);
+      setUserProfile(user);
+    },
+    []
+  );
+
+  const setAdminSession = useCallback(
+    (token: string | null, admin: AdminSummary | null) => {
+      setAdminToken(token);
+      setAdminProfile(admin);
+    },
+    []
+  );
+
+  return (
+    <AppContext.Provider
+      value={{
+        locale,
+        setLocale,
+        toggleLocale,
+        t: TRANSLATIONS[locale],
+        isRtl: locale === 'ar',
+        userToken,
+        userProfile,
+        setUserSession,
+        adminToken,
+        adminProfile,
+        setAdminSession,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+}
+
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) {
+    throw new Error('useApp must be used inside Providers');
+  }
+  return ctx;
+}
