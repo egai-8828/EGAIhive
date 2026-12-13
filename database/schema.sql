@@ -1,33 +1,20 @@
--- EGAI Hive — PostgreSQL / Supabase Production Schema
--- Matches the server-side SQLite runtime model for seamless migration.
+-- EGAI Hive PostgreSQL schema for Amazon RDS PostgreSQL 17.
+-- Apply once to an EMPTY database after reviewing the migration plan.
+-- This file intentionally does not seed demo users or credentials.
+BEGIN;
 
-CREATE TYPE account_status AS ENUM (
-  'pending_reservation',
-  'verified_reservation',
-  'activated',
-  'suspended'
-);
-
-CREATE TYPE invitation_status AS ENUM (
-  'active',
-  'exhausted'
-);
-
-CREATE TYPE integration_provider AS ENUM (
-  'gmail',
-  'google_calendar',
-  'google_drive',
-  'microsoft_outlook',
-  'slack',
-  'notion'
-);
-
-CREATE TYPE oauth_connection_status AS ENUM (
-  'not_connected',
-  'pending',
-  'connected',
-  'revoked'
-);
+DO $$ BEGIN
+  CREATE TYPE account_status AS ENUM ('pending_reservation','verified_reservation','activated','suspended');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  CREATE TYPE invitation_status AS ENUM ('active','exhausted');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  CREATE TYPE integration_provider AS ENUM ('gmail','google_calendar','google_drive','microsoft_outlook','slack','notion');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  CREATE TYPE oauth_connection_status AS ENUM ('not_connected','pending','connected','revoked');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
@@ -102,18 +89,30 @@ CREATE TABLE IF NOT EXISTS admin_users (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- The current application stores Date.now() (epoch milliseconds) in this column.
+-- Keep BIGINT until the application is migrated deliberately to TIMESTAMPTZ.
 CREATE TABLE IF NOT EXISTS otp_challenges (
   id TEXT PRIMARY KEY,
   phone_e164 TEXT NOT NULL,
-  purpose TEXT NOT NULL CHECK (purpose IN ('reservation', 'login', 'invite')),
+  purpose TEXT NOT NULL CHECK (purpose IN ('reservation','login','invite')),
   code_hash TEXT NOT NULL,
   salt TEXT NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0,
-  expires_at TIMESTAMPTZ NOT NULL,
+  expires_at BIGINT NOT NULL,
   consumed_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS otp_rate_limits (
+  phone_e164 TEXT PRIMARY KEY,
+  window_start_ms BIGINT NOT NULL,
+  last_sent_ms BIGINT NOT NULL,
+  request_count INTEGER NOT NULL CHECK (request_count >= 0)
 );
 
 CREATE INDEX IF NOT EXISTS idx_users_status ON users(status);
 CREATE INDEX IF NOT EXISTS idx_invitations_code ON invitations(code);
 CREATE INDEX IF NOT EXISTS idx_otp_phone_purpose ON otp_challenges(phone_e164, purpose);
+CREATE INDEX IF NOT EXISTS idx_reservations_created_at ON reservations(created_at DESC);
+
+COMMIT;
