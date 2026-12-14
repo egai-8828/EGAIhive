@@ -11,7 +11,7 @@ export async function POST(
     const { id } = await context.params;
     const body = (await req.json()) as { status?: 'activated' | 'suspended' };
 
-    const updated = adminUpdateUserStatus(
+    const updated = await adminUpdateUserStatus(
       id,
       body.status as 'activated' | 'suspended'
     );

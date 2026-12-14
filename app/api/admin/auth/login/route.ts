@@ -9,7 +9,7 @@ export async function POST(req: NextRequest) {
       password?: string;
     };
 
-    const res = loginAdminAccount({
+    const res = await loginAdminAccount({
       email: typeof body.email === 'string' ? body.email : undefined,
       password: String(body.password ?? ''),
     });

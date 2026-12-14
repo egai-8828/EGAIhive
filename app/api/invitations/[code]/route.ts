@@ -8,7 +8,7 @@ export async function GET(
 ) {
   try {
     const { code } = await context.params;
-    const details = getPublicInvitationDetails(code);
+    const details = await getPublicInvitationDetails(code);
     if (!details) {
       return NextResponse.json(
         { error: 'Invitation link not found.', code: 'INVITE_NOT_FOUND' },
@@ -35,7 +35,7 @@ export async function POST(
       phoneNumber?: string;
     };
 
-    const result = redeemInvitationWithOtp({
+    const result = await redeemInvitationWithOtp({
       inviteCode: code,
       challengeId: String(body.challengeId ?? ''),
       otpCode: String(body.otpCode ?? ''),

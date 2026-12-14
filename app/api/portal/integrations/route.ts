@@ -5,13 +5,13 @@ import { IntegrationProvider } from '@/lib/domain';
 
 export async function POST(req: NextRequest) {
   try {
-    const user = requireUserSession(req.headers.get('authorization'));
+    const user = await requireUserSession(req.headers.get('authorization'));
     const body = (await req.json()) as {
       provider?: IntegrationProvider;
       selected?: boolean;
     };
 
-    const state = setIntegrationPreference(
+    const state = await setIntegrationPreference(
       user.id,
       body.provider as IntegrationProvider,
       Boolean(body.selected)

@@ -14,33 +14,39 @@ This Next.js (App Router) + TypeScript application implements the **EGAI Hive Ea
 
 ## Project Structure
 
-- `app/` — Next.js App Router pages & API route handlers
-  - `app/page.tsx` — Public Landing Page
-  - `app/login/page.tsx` — WhatsApp OTP Login
-  - `app/portal/page.tsx` — Activated User Portal (Integration Preferences & Invitation Program)
-  - `app/invite/[code]/page.tsx` — Invitation Registration Page
-  - `app/admin/page.tsx` — Protected Admin Console
-  - `app/terms/page.tsx` & `app/privacy/page.tsx` — Legal Pages
-  - `app/api/*` — REST API endpoints (OTP, Reservations, Login, Invitations, Portal, Admin)
-- `lib/` — Core pure logic, SQLite store, WhatsApp Cloud API adapter, i18n dictionary
-- `database/schema.sql` — PostgreSQL / Supabase production DDL schema (`users`, `reservations`, `invitations`, `invitation_redemptions`, `integration_preferences`, `oauth_connections`, `admin_users`, `otp_challenges`)
+- `app/` — Next.js App Router pages & REST API route handlers (`app/api/*`)
+- `lib/` — Domain logic (`domain.ts`), PostgreSQL & Lambda transport (`db.ts`, `lambda-client.ts`, `pg-store.ts`, `store.ts`), WhatsApp Cloud API adapter (`whatsapp.ts`), and i18n dictionary
+- `database/` — Canonical PostgreSQL DDL (`schema.sql`), repeatable migrations (`migrations/001_postgres_initial.sql`, `migrate.mjs`), and AWS deployment guide (`RDS-DEPLOYMENT.md`)
+- `services/database-lambda/` — Standalone Node.js 22 AWS Lambda database service for private RDS VPC access
 
 ---
 
 ## Setup & Environment Variables
 
-1. Install dependencies and run the development server:
+1. Install dependencies:
    ```bash
    npm install
-   npm run dev
    ```
 
 2. Configure environment variables (see `.env.example` for all placeholders):
-   - `ADMIN_PASSCODE` *(optional)*: When set, administrators sign in using this passcode. When unset, `/admin` renders a one-time **First-Run Admin Setup** form that hashes and locks the administrator credentials in the database.
-   - `WHATSAPP_CLOUD_API_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_NAME` *(optional)*: Meta WhatsApp Cloud API credentials. When unset, OTP flows run in clearly labeled **Development / Demo Mode** so testers can verify flows without fake delivery claims.
-   - `DATABASE_URL` *(optional)*: Connection string for migrating to PostgreSQL / Supabase using `database/schema.sql`.
+   - **Database (required — no SQLite fallback):**
+     - `DATABASE_LAMBDA_URL` + `DATABASE_LAMBDA_SECRET` *(recommended for Amplify SSR -> VPC Lambda -> RDS)*, **or**
+     - `DATABASE_URL` *(direct PostgreSQL connection string for local dev or direct VPC access)*
+   - `SESSION_SECRET` *(recommended >= 32 chars)* — Persistent HMAC key for OTP hashing and session tokens.
+   - `ADMIN_PASSCODE` *(optional)* — Fixed admin passcode; when unset, `/admin` offers a one-time First-Run Admin Setup stored in `admin_users`.
+   - `WHATSAPP_CLOUD_API_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_NAME` *(optional)* — Meta WhatsApp Cloud API credentials. When unset, OTP flows run in clearly labeled **Development / Demo Mode**.
 
-3. Run unit and store tests:
+3. Apply PostgreSQL migrations:
    ```bash
-   npx --yes tsx --test lib/domain.test.ts lib/store.test.ts
+   DATABASE_URL="postgres://..." node database/migrate.mjs
    ```
+
+4. Run verification checks:
+   ```bash
+   npx tsc --noEmit
+   npx --yes tsx --test lib/domain.test.ts lib/store.test.ts
+   node --test services/database-lambda/test/lambda.test.mjs
+   npm run build
+   ```
+
+See `database/RDS-DEPLOYMENT.md` and `services/database-lambda/README.md` for full AWS RDS, VPC, and Lambda deployment instructions.

@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
       email?: string;
     };
 
-    const result = completeReservationVerification({
+    const result = await completeReservationVerification({
       challengeId: String(body.challengeId ?? ''),
       otpCode: String(body.otpCode ?? ''),
       fullName: String(body.fullName ?? ''),

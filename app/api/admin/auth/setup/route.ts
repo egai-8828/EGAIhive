@@ -10,7 +10,7 @@ export async function POST(req: NextRequest) {
       password?: string;
     };
 
-    const res = setupFirstAdminAccount({
+    const res = await setupFirstAdminAccount({
       email: String(body.email ?? ''),
       name: String(body.name ?? ''),
       password: String(body.password ?? ''),

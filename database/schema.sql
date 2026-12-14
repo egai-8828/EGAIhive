@@ -1,33 +1,46 @@
--- EGAI Hive — PostgreSQL / Supabase Production Schema
--- Matches the server-side SQLite runtime model for seamless migration.
+-- EGAI Hive — Canonical PostgreSQL / AWS RDS Schema
+-- Includes all 9 core tables with consistent TIMESTAMPTZ timestamps.
+-- Safe and idempotent; never inserts demo users or deletes existing data.
 
-CREATE TYPE account_status AS ENUM (
-  'pending_reservation',
-  'verified_reservation',
-  'activated',
-  'suspended'
-);
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'account_status') THEN
+    CREATE TYPE account_status AS ENUM (
+      'pending_reservation',
+      'verified_reservation',
+      'activated',
+      'suspended'
+    );
+  END IF;
 
-CREATE TYPE invitation_status AS ENUM (
-  'active',
-  'exhausted'
-);
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'invitation_status') THEN
+    CREATE TYPE invitation_status AS ENUM (
+      'active',
+      'exhausted'
+    );
+  END IF;
 
-CREATE TYPE integration_provider AS ENUM (
-  'gmail',
-  'google_calendar',
-  'google_drive',
-  'microsoft_outlook',
-  'slack',
-  'notion'
-);
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'integration_provider') THEN
+    CREATE TYPE integration_provider AS ENUM (
+      'gmail',
+      'google_calendar',
+      'google_drive',
+      'microsoft_outlook',
+      'slack',
+      'notion'
+    );
+  END IF;
 
-CREATE TYPE oauth_connection_status AS ENUM (
-  'not_connected',
-  'pending',
-  'connected',
-  'revoked'
-);
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'oauth_connection_status') THEN
+    CREATE TYPE oauth_connection_status AS ENUM (
+      'not_connected',
+      'pending',
+      'connected',
+      'revoked'
+    );
+  END IF;
+END
+$$;
 
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
@@ -114,6 +127,20 @@ CREATE TABLE IF NOT EXISTS otp_challenges (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS otp_rate_limits (
+  phone_e164 TEXT PRIMARY KEY,
+  window_start_at TIMESTAMPTZ NOT NULL,
+  last_sent_at TIMESTAMPTZ NOT NULL,
+  request_count INTEGER NOT NULL DEFAULT 0 CHECK (request_count >= 0)
+);
+
 CREATE INDEX IF NOT EXISTS idx_users_status ON users(status);
+CREATE INDEX IF NOT EXISTS idx_users_created_at ON users(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_reservations_status ON reservations(status);
 CREATE INDEX IF NOT EXISTS idx_invitations_code ON invitations(code);
+CREATE INDEX IF NOT EXISTS idx_invitations_owner ON invitations(owner_user_id);
+CREATE INDEX IF NOT EXISTS idx_redemptions_invitation_id ON invitation_redemptions(invitation_id);
+CREATE INDEX IF NOT EXISTS idx_integration_prefs_user ON integration_preferences(user_id);
+CREATE INDEX IF NOT EXISTS idx_oauth_conn_user ON oauth_connections(user_id);
 CREATE INDEX IF NOT EXISTS idx_otp_phone_purpose ON otp_challenges(phone_e164, purpose);
+CREATE INDEX IF NOT EXISTS idx_otp_expires_at ON otp_challenges(expires_at);

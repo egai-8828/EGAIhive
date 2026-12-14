@@ -1,0 +1,17 @@
+{
+  "name": "egai-hive-database-lambda",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Authenticated VPC AWS Lambda database service for EGAI Hive (AWS RDS PostgreSQL)",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "package": "rm -f dist.zip && zip -r dist.zip package.json package-lock.json node_modules src"
+  },
+  "dependencies": {
+    "pg": "^8.13.3"
+  }
+}

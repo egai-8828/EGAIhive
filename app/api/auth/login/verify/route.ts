@@ -11,7 +11,7 @@ export async function POST(req: NextRequest) {
       phoneNumber?: string;
     };
 
-    const result = completeLoginVerification({
+    const result = await completeLoginVerification({
       challengeId: String(body.challengeId ?? ''),
       otpCode: String(body.otpCode ?? ''),
       countryIso: String(body.countryIso ?? ''),

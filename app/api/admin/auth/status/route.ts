@@ -4,7 +4,7 @@ import { handleApiError } from '@/lib/api-response';
 
 export async function GET() {
   try {
-    return NextResponse.json(getAdminAuthStatus());
+    return NextResponse.json(await getAdminAuthStatus());
   } catch (err) {
     return handleApiError(err);
   }

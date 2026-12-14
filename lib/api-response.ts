@@ -8,7 +8,10 @@ export function handleApiError(err: unknown) {
       { status: err.status }
     );
   }
-  console.error('[EGAI Hive API Error]', err);
+  console.error(
+    '[EGAI Hive API Error]',
+    err instanceof Error ? err.message : 'Unknown internal error'
+  );
   return NextResponse.json(
     { error: 'An unexpected server error occurred.', code: 'INTERNAL_ERROR' },
     { status: 500 }

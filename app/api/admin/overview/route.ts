@@ -7,7 +7,7 @@ export async function GET(req: NextRequest) {
     requireAdminSession(req.headers.get('authorization'));
     const search = req.nextUrl.searchParams.get('search') ?? '';
     const status = req.nextUrl.searchParams.get('status') ?? 'all';
-    const data = getAdminOverview({ search, status });
+    const data = await getAdminOverview({ search, status });
     return NextResponse.json(data);
   } catch (err) {
     return handleApiError(err);

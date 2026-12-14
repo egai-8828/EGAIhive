@@ -1,0 +1,987 @@
+import crypto from 'node:crypto';
+import { withTransaction } from './db.mjs';
+import {
+  hashPasswordScrypt,
+  verifyPasswordScrypt,
+  constantTimeStringEqual,
+} from './security.mjs';
+import {
+  INTEGRATION_PROVIDERS,
+  assertE164,
+  assertNonEmptyString,
+  assertOptionalEmail,
+  assertProvider,
+  assertPurpose,
+} from './validators.mjs';
+
+const MAX_INVITATIONS_PER_USER = 3;
+const OTP_EXPIRY_MS = 10 * 60 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+const OTP_COOLDOWN_MS = 20 * 1000;
+const OTP_WINDOW_MS = 15 * 60 * 1000;
+const OTP_MAX_REQUESTS_PER_WINDOW = 6;
+
+export class RepositoryError extends Error {
+  constructor(message, statusCode = 400, code = 'BAD_REQUEST') {
+    super(message);
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
+
+function generateInviteCode() {
+  const bytes = crypto.randomBytes(4).toString('hex').toUpperCase();
+  return `HIVE-${bytes.slice(0, 4)}-${bytes.slice(4, 8)}`;
+}
+
+function toIso(value) {
+  if (!value) return null;
+  if (value instanceof Date) return value.toISOString();
+  return new Date(value).toISOString();
+}
+
+function mapUserRow(row) {
+  return {
+    id: String(row.id),
+    fullName: String(row.full_name),
+    countryCode: String(row.country_code),
+    countryName: String(row.country_name),
+    phoneE164: String(row.phone_e164),
+    email: row.email ? String(row.email) : null,
+    status: String(row.status),
+    invitedByUserId: row.invited_by_user_id ? String(row.invited_by_user_id) : null,
+    createdAt: toIso(row.created_at),
+    activatedAt: toIso(row.activated_at),
+    updatedAt: toIso(row.updated_at),
+  };
+}
+
+function evaluateInvitationState(usedCount, maxUses = MAX_INVITATIONS_PER_USER) {
+  const clampedUsed = Math.max(0, Math.min(maxUses, Number(usedCount)));
+  const remaining = Math.max(0, maxUses - clampedUsed);
+  const isExhausted = remaining === 0;
+  return {
+    usedCount: clampedUsed,
+    maxUses,
+    remaining,
+    isExhausted,
+    status: isExhausted ? 'exhausted' : 'active',
+  };
+}
+
+async function ensureUserProvisioned(client, userId) {
+  const existingInv = await client.query(
+    'SELECT id FROM invitations WHERE owner_user_id = $1',
+    [userId]
+  );
+
+  if (existingInv.rowCount === 0) {
+    let code = generateInviteCode();
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const collision = await client.query(
+        'SELECT id FROM invitations WHERE code = $1',
+        [code]
+      );
+      if (collision.rowCount === 0) break;
+      code = generateInviteCode();
+    }
+
+    await client.query(
+      `INSERT INTO invitations (id, owner_user_id, code, max_uses, used_count, status, created_at)
+       VALUES ($1, $2, $3, 3, 0, 'active', NOW())
+       ON CONFLICT (owner_user_id) DO NOTHING`,
+      [`inv_${crypto.randomUUID()}`, userId, code]
+    );
+  }
+
+  for (const provider of INTEGRATION_PROVIDERS) {
+    await client.query(
+      `INSERT INTO integration_preferences (id, user_id, provider, selected, updated_at)
+       VALUES ($1, $2, $3::integration_provider, FALSE, NOW())
+       ON CONFLICT (user_id, provider) DO NOTHING`,
+      [`pref_${userId}_${provider}`, userId, provider]
+    );
+
+    await client.query(
+      `INSERT INTO oauth_connections (id, user_id, provider, status, scopes, connected_at, updated_at)
+       VALUES ($1, $2, $3::integration_provider, 'not_connected', NULL, NULL, NOW())
+       ON CONFLICT (user_id, provider) DO NOTHING`,
+      [`oauth_${userId}_${provider}`, userId, provider]
+    );
+  }
+}
+
+async function consumeChallengeAtomic(client, challengeId, phoneE164, purpose) {
+  const existingRes = await client.query(
+    `SELECT id, phone_e164, purpose, attempts, expires_at, consumed_at
+     FROM otp_challenges
+     WHERE id = $1
+     FOR UPDATE`,
+    [challengeId]
+  );
+
+  if (existingRes.rowCount === 0) {
+    throw new RepositoryError(
+      'Verification session not found. Please request a new code.',
+      400,
+      'OTP_NOT_FOUND'
+    );
+  }
+
+  const row = existingRes.rows[0];
+  if (row.phone_e164 !== phoneE164 || row.purpose !== purpose) {
+    throw new RepositoryError(
+      'Verification session not found. Please request a new code.',
+      400,
+      'OTP_NOT_FOUND'
+    );
+  }
+  if (row.consumed_at) {
+    throw new RepositoryError(
+      'This verification code has already been used. Please request a new one.',
+      400,
+      'OTP_CONSUMED'
+    );
+  }
+  if (new Date(row.expires_at).getTime() <= Date.now()) {
+    throw new RepositoryError(
+      'Verification code expired. Please request a new code.',
+      400,
+      'OTP_EXPIRED'
+    );
+  }
+  if (Number(row.attempts) >= OTP_MAX_ATTEMPTS) {
+    throw new RepositoryError(
+      'Maximum verification attempts exceeded. Please request a new code.',
+      429,
+      'OTP_LOCKED'
+    );
+  }
+
+  const consumeRes = await client.query(
+    `UPDATE otp_challenges
+     SET consumed_at = NOW()
+     WHERE id = $1 AND consumed_at IS NULL
+     RETURNING id`,
+    [challengeId]
+  );
+
+  if (consumeRes.rowCount !== 1) {
+    throw new RepositoryError(
+      'This verification code has already been used. Please request a new one.',
+      400,
+      'OTP_CONSUMED'
+    );
+  }
+}
+
+export async function executeOperation(pool, operation, payload, env = process.env) {
+  switch (operation) {
+    case 'health': {
+      const res = await pool.query('SELECT NOW() AS server_time');
+      return {
+        ok: true,
+        database: 'postgresql',
+        serverTime: toIso(res.rows[0]?.server_time ?? new Date()),
+      };
+    }
+
+    case 'otp.createChallenge': {
+      const purpose = assertPurpose(payload.purpose);
+      const phoneE164 = assertE164(payload.phoneE164);
+      const codeHash = assertNonEmptyString(payload.codeHash, 'codeHash', 128);
+      const salt = assertNonEmptyString(payload.salt, 'salt', 128);
+      const inviteCode =
+        typeof payload.inviteCode === 'string'
+          ? payload.inviteCode.trim().toUpperCase()
+          : '';
+
+      return withTransaction(pool, async (client) => {
+        if (purpose === 'reservation') {
+          const existing = await client.query(
+            'SELECT id, status::text AS status FROM users WHERE phone_e164 = $1',
+            [phoneE164]
+          );
+          if (
+            existing.rowCount > 0 &&
+            existing.rows[0].status !== 'pending_reservation'
+          ) {
+            throw new RepositoryError(
+              'This WhatsApp number is already registered with EGAI Hive.',
+              409,
+              'DUPLICATE_PHONE'
+            );
+          }
+        }
+
+        if (purpose === 'invite') {
+          if (!inviteCode) {
+            throw new RepositoryError('Invitation code is required.', 400, 'VALIDATION_ERROR');
+          }
+          const invRes = await client.query(
+            'SELECT id, max_uses, used_count, status::text AS status FROM invitations WHERE code = $1',
+            [inviteCode]
+          );
+          if (invRes.rowCount === 0) {
+            throw new RepositoryError(
+              'Invitation link is invalid or does not exist.',
+              404,
+              'INVITE_NOT_FOUND'
+            );
+          }
+          const inv = invRes.rows[0];
+          if (inv.status !== 'active' || Number(inv.used_count) >= Number(inv.max_uses)) {
+            throw new RepositoryError(
+              'This invitation link has already been used 3 times and is no longer active.',
+              409,
+              'INVITE_EXHAUSTED'
+            );
+          }
+          const existing = await client.query(
+            'SELECT id FROM users WHERE phone_e164 = $1',
+            [phoneE164]
+          );
+          if (existing.rowCount > 0) {
+            throw new RepositoryError(
+              'This WhatsApp number is already registered with EGAI Hive.',
+              409,
+              'DUPLICATE_PHONE'
+            );
+          }
+        }
+
+        if (purpose === 'login') {
+          const existing = await client.query(
+            'SELECT id FROM users WHERE phone_e164 = $1',
+            [phoneE164]
+          );
+          if (existing.rowCount === 0) {
+            throw new RepositoryError(
+              'No reservation or account found for this WhatsApp number.',
+              404,
+              'ACCOUNT_NOT_FOUND'
+            );
+          }
+        }
+
+        const nowMs = Date.now();
+        const rateRes = await client.query(
+          'SELECT window_start_at, last_sent_at, request_count FROM otp_rate_limits WHERE phone_e164 = $1 FOR UPDATE',
+          [phoneE164]
+        );
+        const rateRow = rateRes.rowCount > 0 ? rateRes.rows[0] : null;
+        const lastSentMs = rateRow ? new Date(rateRow.last_sent_at).getTime() : null;
+        const windowStartMs = rateRow ? new Date(rateRow.window_start_at).getTime() : null;
+        const reqCount = rateRow ? Number(rateRow.request_count) : 0;
+
+        if (lastSentMs !== null && nowMs - lastSentMs < OTP_COOLDOWN_MS) {
+          const retryAfterSec = Math.ceil((OTP_COOLDOWN_MS - (nowMs - lastSentMs)) / 1000);
+          throw new RepositoryError(
+            `Too many verification requests. Please wait ${retryAfterSec} seconds before requesting another code.`,
+            429,
+            'RATE_LIMITED'
+          );
+        }
+
+        const resetWindow = windowStartMs === null || nowMs - windowStartMs >= OTP_WINDOW_MS;
+        if (!resetWindow && reqCount >= OTP_MAX_REQUESTS_PER_WINDOW) {
+          const retryAfterSec = Math.ceil((OTP_WINDOW_MS - (nowMs - windowStartMs)) / 1000);
+          throw new RepositoryError(
+            `Too many verification requests. Please wait ${retryAfterSec} seconds before requesting another code.`,
+            429,
+            'RATE_LIMITED'
+          );
+        }
+
+        await client.query(
+          `UPDATE otp_challenges
+           SET consumed_at = NOW()
+           WHERE phone_e164 = $1 AND purpose = $2 AND consumed_at IS NULL`,
+          [phoneE164, purpose]
+        );
+
+        const challengeId = `otp_${crypto.randomUUID()}`;
+        const expiresAt = new Date(nowMs + OTP_EXPIRY_MS).toISOString();
+
+        await client.query(
+          `INSERT INTO otp_challenges (id, phone_e164, purpose, code_hash, salt, attempts, expires_at, consumed_at, created_at)
+           VALUES ($1, $2, $3, $4, $5, 0, $6::timestamptz, NULL, NOW())`,
+          [challengeId, phoneE164, purpose, codeHash, salt, expiresAt]
+        );
+
+        const nextWindowStart =
+          resetWindow || !rateRow ? new Date(nowMs).toISOString() : new Date(windowStartMs).toISOString();
+        const nextCount = resetWindow || !rateRow ? 1 : reqCount + 1;
+
+        await client.query(
+          `INSERT INTO otp_rate_limits (phone_e164, window_start_at, last_sent_at, request_count)
+           VALUES ($1, $2::timestamptz, $3::timestamptz, $4)
+           ON CONFLICT (phone_e164) DO UPDATE SET
+             window_start_at = EXCLUDED.window_start_at,
+             last_sent_at = EXCLUDED.last_sent_at,
+             request_count = EXCLUDED.request_count`,
+          [phoneE164, nextWindowStart, new Date(nowMs).toISOString(), nextCount]
+        );
+
+        return {
+          challengeId,
+          phoneE164,
+          expiresInSeconds: Math.floor(OTP_EXPIRY_MS / 1000),
+        };
+      });
+    }
+
+    case 'otp.getChallenge': {
+      const challengeId = assertNonEmptyString(payload.challengeId, 'challengeId', 80);
+      const phoneE164 = assertE164(payload.phoneE164);
+      const purpose = assertPurpose(payload.purpose);
+
+      const res = await pool.query(
+        `SELECT id, phone_e164, purpose, code_hash, salt, attempts, expires_at, consumed_at
+         FROM otp_challenges
+         WHERE id = $1`,
+        [challengeId]
+      );
+
+      if (res.rowCount === 0) {
+        throw new RepositoryError(
+          'Verification session not found. Please request a new code.',
+          400,
+          'OTP_NOT_FOUND'
+        );
+      }
+
+      const row = res.rows[0];
+      if (row.phone_e164 !== phoneE164 || row.purpose !== purpose) {
+        throw new RepositoryError(
+          'Verification session not found. Please request a new code.',
+          400,
+          'OTP_NOT_FOUND'
+        );
+      }
+      if (row.consumed_at) {
+        throw new RepositoryError(
+          'This verification code has already been used. Please request a new one.',
+          400,
+          'OTP_CONSUMED'
+        );
+      }
+      if (new Date(row.expires_at).getTime() <= Date.now()) {
+        throw new RepositoryError(
+          'Verification code expired. Please request a new code.',
+          400,
+          'OTP_EXPIRED'
+        );
+      }
+      if (Number(row.attempts) >= OTP_MAX_ATTEMPTS) {
+        throw new RepositoryError(
+          'Maximum verification attempts exceeded. Please request a new code.',
+          429,
+          'OTP_LOCKED'
+        );
+      }
+
+      return {
+        id: row.id,
+        codeHash: row.code_hash,
+        salt: row.salt,
+        attempts: Number(row.attempts),
+      };
+    }
+
+    case 'otp.incrementAttempts': {
+      const challengeId = assertNonEmptyString(payload.challengeId, 'challengeId', 80);
+      const res = await pool.query(
+        `UPDATE otp_challenges
+         SET attempts = attempts + 1
+         WHERE id = $1
+         RETURNING attempts`,
+        [challengeId]
+      );
+      const attempts = res.rowCount > 0 ? Number(res.rows[0].attempts) : OTP_MAX_ATTEMPTS;
+      return {
+        attempts,
+        remaining: Math.max(0, OTP_MAX_ATTEMPTS - attempts),
+      };
+    }
+
+    case 'reservations.complete': {
+      const challengeId = assertNonEmptyString(payload.challengeId, 'challengeId', 80);
+      const fullName = assertNonEmptyString(payload.fullName, 'fullName', 100);
+      const dialCode = assertNonEmptyString(payload.dialCode, 'dialCode', 10);
+      const countryName = assertNonEmptyString(payload.countryName, 'countryName', 80);
+      const phoneE164 = assertE164(payload.phoneE164);
+      const email = assertOptionalEmail(payload.email);
+
+      return withTransaction(pool, async (client) => {
+        await consumeChallengeAtomic(client, challengeId, phoneE164, 'reservation');
+
+        const existingRes = await client.query(
+          'SELECT id, status::text AS status FROM users WHERE phone_e164 = $1 FOR UPDATE',
+          [phoneE164]
+        );
+        const existing = existingRes.rowCount > 0 ? existingRes.rows[0] : null;
+
+        if (existing && existing.status !== 'pending_reservation') {
+          throw new RepositoryError(
+            'This WhatsApp number is already registered with EGAI Hive.',
+            409,
+            'DUPLICATE_PHONE'
+          );
+        }
+
+        const verifiedAt = new Date().toISOString();
+
+        if (existing) {
+          await client.query(
+            `UPDATE users
+             SET full_name = $1, country_code = $2, country_name = $3, email = $4,
+                 status = 'verified_reservation', updated_at = $5::timestamptz
+             WHERE id = $6`,
+            [fullName, dialCode, countryName, email, verifiedAt, existing.id]
+          );
+
+          await client.query(
+            `INSERT INTO reservations (id, user_id, full_name, country_code, country_name, phone_e164, email, status, otp_verified_at, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, 'verified_reservation', $8::timestamptz, $8::timestamptz)
+             ON CONFLICT (user_id) DO UPDATE SET
+               full_name = EXCLUDED.full_name,
+               country_code = EXCLUDED.country_code,
+               country_name = EXCLUDED.country_name,
+               email = EXCLUDED.email,
+               status = 'verified_reservation',
+               otp_verified_at = EXCLUDED.otp_verified_at`,
+            [
+              `res_${crypto.randomUUID()}`,
+              existing.id,
+              fullName,
+              dialCode,
+              countryName,
+              phoneE164,
+              email,
+              verifiedAt,
+            ]
+          );
+        } else {
+          const userId = `usr_${crypto.randomUUID()}`;
+          const reservationId = `res_${crypto.randomUUID()}`;
+
+          await client.query(
+            `INSERT INTO users (id, full_name, country_code, country_name, phone_e164, email, status, invited_by_user_id, created_at, activated_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, 'verified_reservation', NULL, $7::timestamptz, NULL, $7::timestamptz)`,
+            [userId, fullName, dialCode, countryName, phoneE164, email, verifiedAt]
+          );
+
+          await client.query(
+            `INSERT INTO reservations (id, user_id, full_name, country_code, country_name, phone_e164, email, status, otp_verified_at, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, 'verified_reservation', $8::timestamptz, $8::timestamptz)`,
+            [reservationId, userId, fullName, dialCode, countryName, phoneE164, email, verifiedAt]
+          );
+        }
+
+        return {
+          status: 'verified_reservation',
+          fullName,
+          phoneE164,
+          verifiedAt,
+        };
+      });
+    }
+
+    case 'auth.completeLogin': {
+      const challengeId = assertNonEmptyString(payload.challengeId, 'challengeId', 80);
+      const phoneE164 = assertE164(payload.phoneE164);
+
+      return withTransaction(pool, async (client) => {
+        await consumeChallengeAtomic(client, challengeId, phoneE164, 'login');
+
+        const userRes = await client.query(
+          `SELECT id, full_name, country_code, country_name, phone_e164, email,
+                  status::text AS status, invited_by_user_id, created_at, activated_at, updated_at
+           FROM users
+           WHERE phone_e164 = $1`,
+          [phoneE164]
+        );
+        if (userRes.rowCount === 0) {
+          throw new RepositoryError(
+            'No reservation or account found for this WhatsApp number.',
+            404,
+            'ACCOUNT_NOT_FOUND'
+          );
+        }
+
+        const user = mapUserRow(userRes.rows[0]);
+        if (user.status === 'activated') {
+          await ensureUserProvisioned(client, user.id);
+        }
+        return { user };
+      });
+    }
+
+    case 'auth.requireActiveUser': {
+      const userId = assertNonEmptyString(payload.userId, 'userId', 80);
+      const res = await pool.query(
+        `SELECT id, full_name, country_code, country_name, phone_e164, email,
+                status::text AS status, invited_by_user_id, created_at, activated_at, updated_at
+         FROM users
+         WHERE id = $1`,
+        [userId]
+      );
+      if (res.rowCount === 0) {
+        throw new RepositoryError('Account not found.', 401, 'UNAUTHORIZED');
+      }
+      const user = mapUserRow(res.rows[0]);
+      if (user.status !== 'activated') {
+        throw new RepositoryError(
+          user.status === 'suspended'
+            ? 'Your account has been suspended. Please contact support@egaihive.com.'
+            : 'Your account is not activated.',
+          403,
+          'FORBIDDEN'
+        );
+      }
+      return { user };
+    }
+
+    case 'invitations.getPublic': {
+      const code = assertNonEmptyString(payload.code, 'code', 40).toUpperCase();
+      const res = await pool.query(
+        `SELECT i.id, i.code, i.max_uses, i.used_count, i.status::text AS status, u.full_name AS owner_name
+         FROM invitations i
+         JOIN users u ON u.id = i.owner_user_id
+         WHERE i.code = $1`,
+        [code]
+      );
+      if (res.rowCount === 0) {
+        return { invitation: null };
+      }
+      const row = res.rows[0];
+      return {
+        invitation: {
+          code: row.code,
+          ownerName: row.owner_name,
+          ...evaluateInvitationState(row.used_count, row.max_uses),
+        },
+      };
+    }
+
+    case 'invitations.redeem': {
+      const inviteCode = assertNonEmptyString(payload.inviteCode, 'inviteCode', 40).toUpperCase();
+      const challengeId = assertNonEmptyString(payload.challengeId, 'challengeId', 80);
+      const fullName = assertNonEmptyString(payload.fullName, 'fullName', 100);
+      const dialCode = assertNonEmptyString(payload.dialCode, 'dialCode', 10);
+      const countryName = assertNonEmptyString(payload.countryName, 'countryName', 80);
+      const phoneE164 = assertE164(payload.phoneE164);
+
+      return withTransaction(pool, async (client) => {
+        await consumeChallengeAtomic(client, challengeId, phoneE164, 'invite');
+
+        const dupCheck = await client.query(
+          'SELECT id FROM users WHERE phone_e164 = $1',
+          [phoneE164]
+        );
+        if (dupCheck.rowCount > 0) {
+          throw new RepositoryError(
+            'This WhatsApp number is already registered with EGAI Hive.',
+            409,
+            'DUPLICATE_PHONE'
+          );
+        }
+
+        const updateRes = await client.query(
+          `UPDATE invitations
+           SET used_count = used_count + 1,
+               status = CASE WHEN used_count + 1 >= max_uses THEN 'exhausted'::invitation_status ELSE 'active'::invitation_status END
+           WHERE code = $1 AND used_count < max_uses AND status = 'active'
+           RETURNING id, owner_user_id, max_uses, used_count, status::text AS status`,
+          [inviteCode]
+        );
+
+        if (updateRes.rowCount !== 1) {
+          const exists = await client.query(
+            'SELECT id FROM invitations WHERE code = $1',
+            [inviteCode]
+          );
+          if (exists.rowCount === 0) {
+            throw new RepositoryError(
+              'Invitation link is invalid or does not exist.',
+              404,
+              'INVITE_NOT_FOUND'
+            );
+          }
+          throw new RepositoryError(
+            'This invitation link has already reached its maximum of 3 redemptions.',
+            409,
+            'INVITE_EXHAUSTED'
+          );
+        }
+
+        const inv = updateRes.rows[0];
+        const newUserId = `usr_${crypto.randomUUID()}`;
+        const redemptionId = `red_${crypto.randomUUID()}`;
+        const nowIso = new Date().toISOString();
+
+        const userInsert = await client.query(
+          `INSERT INTO users (id, full_name, country_code, country_name, phone_e164, email, status, invited_by_user_id, created_at, activated_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5, NULL, 'activated', $6, $7::timestamptz, $7::timestamptz, $7::timestamptz)
+           RETURNING id, full_name, country_code, country_name, phone_e164, email, status::text AS status, invited_by_user_id, created_at, activated_at, updated_at`,
+          [newUserId, fullName, dialCode, countryName, phoneE164, inv.owner_user_id, nowIso]
+        );
+
+        await client.query(
+          `INSERT INTO invitation_redemptions (id, invitation_id, invited_user_id, redeemed_at)
+           VALUES ($1, $2, $3, $4::timestamptz)`,
+          [redemptionId, inv.id, newUserId, nowIso]
+        );
+
+        await ensureUserProvisioned(client, newUserId);
+
+        return {
+          user: mapUserRow(userInsert.rows[0]),
+        };
+      });
+    }
+
+    case 'portal.getState': {
+      const userId = assertNonEmptyString(payload.userId, 'userId', 80);
+
+      return withTransaction(pool, async (client) => {
+        const userRes = await client.query(
+          `SELECT id, full_name, country_code, country_name, phone_e164, email,
+                  status::text AS status, invited_by_user_id, created_at, activated_at, updated_at
+           FROM users
+           WHERE id = $1`,
+          [userId]
+        );
+        if (userRes.rowCount === 0) {
+          throw new RepositoryError('User not found.', 404, 'NOT_FOUND');
+        }
+        const user = mapUserRow(userRes.rows[0]);
+        if (user.status !== 'activated') {
+          throw new RepositoryError('Account is not activated.', 403, 'FORBIDDEN');
+        }
+
+        await ensureUserProvisioned(client, userId);
+
+        const prefRes = await client.query(
+          `SELECT provider::text AS provider, selected, updated_at
+           FROM integration_preferences
+           WHERE user_id = $1`,
+          [userId]
+        );
+
+        const oauthRes = await client.query(
+          `SELECT provider::text AS provider, status::text AS status
+           FROM oauth_connections
+           WHERE user_id = $1`,
+          [userId]
+        );
+
+        const prefMap = new Map(prefRes.rows.map((r) => [r.provider, r]));
+        const oauthMap = new Map(oauthRes.rows.map((r) => [r.provider, r.status]));
+
+        const integrations = INTEGRATION_PROVIDERS.map((provider) => {
+          const pref = prefMap.get(provider);
+          return {
+            provider,
+            selected: Boolean(pref?.selected),
+            oauthStatus: oauthMap.get(provider) ?? 'not_connected',
+            updatedAt: toIso(pref?.updated_at),
+          };
+        });
+
+        const invRes = await client.query(
+          `SELECT id, code, max_uses, used_count, status::text AS status
+           FROM invitations
+           WHERE owner_user_id = $1`,
+          [userId]
+        );
+        const inv = invRes.rows[0];
+
+        const redemptionsRes = await client.query(
+          `SELECT r.id, u.full_name AS invited_name, r.redeemed_at
+           FROM invitation_redemptions r
+           JOIN users u ON u.id = r.invited_user_id
+           WHERE r.invitation_id = $1
+           ORDER BY r.redeemed_at ASC`,
+          [inv.id]
+        );
+
+        return {
+          user,
+          integrations,
+          invitation: {
+            code: inv.code,
+            ...evaluateInvitationState(inv.used_count, inv.max_uses),
+            redemptions: redemptionsRes.rows.map((r) => ({
+              id: String(r.id),
+              invitedName: String(r.invited_name),
+              redeemedAt: toIso(r.redeemed_at),
+            })),
+          },
+        };
+      });
+    }
+
+    case 'portal.setIntegrationPreference': {
+      const userId = assertNonEmptyString(payload.userId, 'userId', 80);
+      const provider = assertProvider(payload.provider);
+      const selected = Boolean(payload.selected);
+
+      await withTransaction(pool, async (client) => {
+        const userRes = await client.query(
+          'SELECT status::text AS status FROM users WHERE id = $1',
+          [userId]
+        );
+        if (userRes.rowCount === 0 || userRes.rows[0].status !== 'activated') {
+          throw new RepositoryError('Account is not activated.', 403, 'FORBIDDEN');
+        }
+
+        await client.query(
+          `INSERT INTO integration_preferences (id, user_id, provider, selected, updated_at)
+           VALUES ($1, $2, $3::integration_provider, $4, NOW())
+           ON CONFLICT (user_id, provider) DO UPDATE SET
+             selected = EXCLUDED.selected,
+             updated_at = EXCLUDED.updated_at`,
+          [`pref_${userId}_${provider}`, userId, provider, selected]
+        );
+      });
+
+      return executeOperation(pool, 'portal.getState', { userId }, env);
+    }
+
+    case 'admin.authStatus': {
+      const envPass = env.ADMIN_PASSCODE?.trim();
+      if (envPass) {
+        return { mode: 'env_passcode' };
+      }
+      const res = await pool.query('SELECT COUNT(*)::int AS total FROM admin_users');
+      const total = Number(res.rows[0]?.total ?? 0);
+      return { mode: total > 0 ? 'claimed_admin' : 'setup_required' };
+    }
+
+    case 'admin.setupFirst': {
+      const envPass = env.ADMIN_PASSCODE?.trim();
+      if (envPass) {
+        throw new RepositoryError(
+          'Admin passcode is configured by server environment. Use standard admin login.',
+          409,
+          'ADMIN_ENV_CONFIGURED'
+        );
+      }
+
+      const email = assertOptionalEmail(payload.email);
+      if (!email) {
+        throw new RepositoryError('Please enter a valid admin email address.', 400, 'VALIDATION_ERROR');
+      }
+      const name = assertNonEmptyString(payload.name, 'name', 80);
+      if (name.length < 2) {
+        throw new RepositoryError('Name must be between 2 and 80 characters.', 400, 'VALIDATION_ERROR');
+      }
+      const password = typeof payload.password === 'string' ? payload.password : '';
+      if (password.length < 8 || password.length > 128) {
+        throw new RepositoryError('Password must be at least 8 characters.', 400, 'VALIDATION_ERROR');
+      }
+
+      const adminId = `adm_${crypto.randomUUID()}`;
+      const passwordHash = hashPasswordScrypt(password);
+
+      await withTransaction(pool, async (client) => {
+        const countRes = await client.query('SELECT COUNT(*)::int AS total FROM admin_users');
+        if (Number(countRes.rows[0]?.total ?? 0) > 0) {
+          throw new RepositoryError(
+            'An admin account has already been claimed. Please sign in.',
+            409,
+            'ADMIN_ALREADY_CLAIMED'
+          );
+        }
+
+        await client.query(
+          `INSERT INTO admin_users (id, email, name, password_hash, role, created_at)
+           VALUES ($1, $2, $3, $4, 'admin', NOW())`,
+          [adminId, email, name, passwordHash]
+        );
+      });
+
+      return { admin: { id: adminId, email, name } };
+    }
+
+    case 'admin.login': {
+      const password = typeof payload.password === 'string' ? payload.password : '';
+      const envPass = env.ADMIN_PASSCODE?.trim();
+
+      if (envPass) {
+        if (!constantTimeStringEqual(password, envPass)) {
+          throw new RepositoryError('Invalid admin credentials.', 401, 'INVALID_CREDENTIALS');
+        }
+        return {
+          admin: {
+            id: 'adm_env',
+            email: 'admin@egaihive.com',
+            name: 'Portal Administrator',
+          },
+        };
+      }
+
+      const countRes = await pool.query('SELECT COUNT(*)::int AS total FROM admin_users');
+      if (Number(countRes.rows[0]?.total ?? 0) === 0) {
+        throw new RepositoryError(
+          'Admin setup required before signing in.',
+          400,
+          'SETUP_REQUIRED'
+        );
+      }
+
+      const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+      if (!email) {
+        throw new RepositoryError('Invalid admin email or password.', 401, 'INVALID_CREDENTIALS');
+      }
+
+      const rowRes = await pool.query(
+        'SELECT id, email, name, password_hash FROM admin_users WHERE email = $1',
+        [email]
+      );
+      const row = rowRes.rowCount > 0 ? rowRes.rows[0] : null;
+      if (!row || !verifyPasswordScrypt(password, row.password_hash)) {
+        throw new RepositoryError('Invalid admin email or password.', 401, 'INVALID_CREDENTIALS');
+      }
+
+      return {
+        admin: {
+          id: String(row.id),
+          email: String(row.email),
+          name: String(row.name),
+        },
+      };
+    }
+
+    case 'admin.overview': {
+      const search = typeof payload.search === 'string' ? payload.search.trim().toLowerCase() : '';
+      const statusFilter = typeof payload.status === 'string' ? payload.status.trim() : 'all';
+
+      const usersRes = await pool.query(
+        `SELECT u.id, u.full_name, u.country_code, u.country_name, u.phone_e164, u.email,
+                u.status::text AS status, u.invited_by_user_id, u.created_at, u.activated_at, u.updated_at,
+                inv.full_name AS invited_by_name
+         FROM users u
+         LEFT JOIN users inv ON inv.id = u.invited_by_user_id
+         ORDER BY u.created_at DESC`
+      );
+
+      const selectedPrefsRes = await pool.query(
+        `SELECT user_id, provider::text AS provider
+         FROM integration_preferences
+         WHERE selected = TRUE`
+      );
+      const prefsByUser = new Map();
+      for (const row of selectedPrefsRes.rows) {
+        const list = prefsByUser.get(row.user_id) ?? [];
+        list.push(String(row.provider));
+        prefsByUser.set(row.user_id, list);
+      }
+
+      const allUsers = usersRes.rows.map((r) => ({
+        ...mapUserRow(r),
+        invitedByName: r.invited_by_name ? String(r.invited_by_name) : null,
+        selectedIntegrations: prefsByUser.get(r.id) ?? [],
+      }));
+
+      const users = allUsers.filter((u) => {
+        if (statusFilter && statusFilter !== 'all' && u.status !== statusFilter) {
+          return false;
+        }
+        if (search) {
+          return (
+            u.fullName.toLowerCase().includes(search) ||
+            u.phoneE164.toLowerCase().includes(search) ||
+            (u.email && u.email.toLowerCase().includes(search))
+          );
+        }
+        return true;
+      });
+
+      const invRes = await pool.query(
+        `SELECT i.id, i.code, i.max_uses, i.used_count, i.status::text AS status, i.created_at,
+                u.id AS owner_id, u.full_name AS owner_name, u.phone_e164 AS owner_phone
+         FROM invitations i
+         JOIN users u ON u.id = i.owner_user_id
+         ORDER BY i.created_at DESC`
+      );
+
+      const invitations = invRes.rows.map((row) => ({
+        id: String(row.id),
+        code: String(row.code),
+        ownerId: String(row.owner_id),
+        ownerName: String(row.owner_name),
+        ownerPhone: String(row.owner_phone),
+        createdAt: toIso(row.created_at),
+        ...evaluateInvitationState(row.used_count, row.max_uses),
+      }));
+
+      const counts = {
+        total: allUsers.length,
+        pending_reservation: allUsers.filter((r) => r.status === 'pending_reservation').length,
+        verified_reservation: allUsers.filter((r) => r.status === 'verified_reservation').length,
+        activated: allUsers.filter((r) => r.status === 'activated').length,
+        suspended: allUsers.filter((r) => r.status === 'suspended').length,
+      };
+
+      return { users, invitations, counts };
+    }
+
+    case 'admin.updateUserStatus': {
+      const userId = assertNonEmptyString(payload.userId, 'userId', 80);
+      const nextStatus = assertNonEmptyString(payload.status, 'status', 20);
+      if (nextStatus !== 'activated' && nextStatus !== 'suspended') {
+        throw new RepositoryError('Status must be activated or suspended.', 400, 'INVALID_STATUS');
+      }
+
+      return withTransaction(pool, async (client) => {
+        const existingRes = await client.query(
+          'SELECT id FROM users WHERE id = $1 FOR UPDATE',
+          [userId]
+        );
+        if (existingRes.rowCount === 0) {
+          throw new RepositoryError('User not found.', 404, 'USER_NOT_FOUND');
+        }
+
+        if (nextStatus === 'activated') {
+          await client.query(
+            `UPDATE users
+             SET status = 'activated', activated_at = COALESCE(activated_at, NOW()), updated_at = NOW()
+             WHERE id = $1`,
+            [userId]
+          );
+        } else {
+          await client.query(
+            `UPDATE users
+             SET status = 'suspended', updated_at = NOW()
+             WHERE id = $1`,
+            [userId]
+          );
+        }
+
+        await client.query(
+          `UPDATE reservations SET status = $1::account_status WHERE user_id = $2`,
+          [nextStatus, userId]
+        );
+
+        if (nextStatus === 'activated') {
+          await ensureUserProvisioned(client, userId);
+        }
+
+        const updatedRes = await client.query(
+          `SELECT id, full_name, country_code, country_name, phone_e164, email,
+                  status::text AS status, invited_by_user_id, created_at, activated_at, updated_at
+           FROM users
+           WHERE id = $1`,
+          [userId]
+        );
+        return { user: mapUserRow(updatedRes.rows[0]) };
+      });
+    }
+
+    default:
+      throw new RepositoryError('Operation is not permitted.', 403, 'FORBIDDEN_OPERATION');
+  }
+}
