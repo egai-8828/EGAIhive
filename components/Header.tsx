@@ -11,8 +11,8 @@ export function Header() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const primaryHref = userToken ? '/portal' : '/login';
-  const primaryLabel = userToken ? t.nav.portal : t.nav.login;
+  const primaryHref = userToken ? '/workspace' : '/signup';
+  const primaryLabel = userToken ? 'Electron Workspace' : (t.locale === 'ar' ? 'إنشاء حساب' : 'Create account');
 
   const isHome = pathname === '/';
 
@@ -25,7 +25,7 @@ export function Header() {
           className="flex items-center gap-2.5 text-lg font-semibold tracking-tight text-white whitespace-nowrap shrink-0"
         >
           <Hexagon className="h-5 w-5 text-blue-500" strokeWidth={1.85} aria-hidden="true" />
-          <span>{t.brand}</span>
+          <span>EGEI</span>
         </Link>
 
         {/* Zone 2: Concise single-line text links */}
