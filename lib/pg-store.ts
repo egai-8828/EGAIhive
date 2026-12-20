@@ -226,6 +226,35 @@ export async function executePgOperation(
   env: NodeJS.ProcessEnv = process.env
 ): Promise<unknown> {
   switch (operation) {
+    case 'auth.register': {
+      const name = assertNonEmptyString(payload.name, 'name', 80);
+      const email = assertNonEmptyString(payload.email, 'email', 160).toLowerCase();
+      const passwordHash = assertNonEmptyString(payload.passwordHash, 'passwordHash', 256);
+      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email)) throw new PgRepositoryError('Enter a valid email address.', 400, 'VALIDATION_ERROR');
+      return withPgTransaction(pool, async (client) => {
+        const exists = await client.query('SELECT id FROM users WHERE LOWER(email) = $1', [email]);
+        if ((exists.rowCount ?? 0) > 0) throw new PgRepositoryError('An account with this email already exists.', 409, 'EMAIL_IN_USE');
+        const userId = 'usr_' + crypto.randomUUID();
+        await client.query("INSERT INTO users (id, full_name, country_code, country_name, phone_e164, email, status, created_at, activated_at, updated_at) VALUES ($1,$2,NULL,NULL,NULL,$3,'activated',NOW(),NOW(),NOW())", [userId, name, email]);
+        await client.query('INSERT INTO user_credentials (user_id, password_hash) VALUES ($1,$2)', [userId, passwordHash]);
+        for (const provider of INTEGRATION_PROVIDERS) {
+          await client.query("INSERT INTO integration_preferences (id,user_id,provider,selected,updated_at) VALUES ($1,$2,$3::integration_provider,FALSE,NOW()) ON CONFLICT (user_id,provider) DO NOTHING", ['pref_'+userId+'_'+provider,userId,provider]);
+          await client.query("INSERT INTO oauth_connections (id,user_id,provider,status,scopes,connected_at,updated_at) VALUES ($1,$2,$3::integration_provider,'not_connected',NULL,NULL,NOW()) ON CONFLICT (user_id,provider) DO NOTHING", ['oauth_'+userId+'_'+provider,userId,provider]);
+        }
+        const row = await client.query('SELECT id,full_name,country_code,country_name,phone_e164,email,status::text AS status,invited_by_user_id,created_at,activated_at,updated_at FROM users WHERE id=$1',[userId]);
+        return { user: mapUserRow(row.rows[0]) };
+      });
+    }
+    case 'auth.loginWithPassword': {
+      const email = assertNonEmptyString(payload.email, 'email', 160).toLowerCase();
+      const password = typeof payload.password === 'string' ? payload.password : '';
+      const res = await pool.query("SELECT u.id,u.full_name,u.country_code,u.country_name,u.phone_e164,u.email,u.status::text AS status,u.invited_by_user_id,u.created_at,u.activated_at,u.updated_at,c.password_hash FROM users u JOIN user_credentials c ON c.user_id=u.id WHERE LOWER(u.email)=$1", [email]);
+      const row = (res.rowCount ?? 0) > 0 ? res.rows[0] : null;
+      if (!row || !verifyPassword(password, String(row.password_hash))) throw new PgRepositoryError('Invalid email or password.', 401, 'INVALID_CREDENTIALS');
+      if (row.status === 'suspended') throw new PgRepositoryError('This account has been suspended.', 403, 'ACCOUNT_SUSPENDED');
+      return { user: mapUserRow(row) };
+    }
+
     case 'health': {
       const res = await pool.query<{ server_time: Date | string }>('SELECT NOW() AS server_time');
       return {
