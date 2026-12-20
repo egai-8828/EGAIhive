@@ -32,7 +32,9 @@ export default function SettingsPage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [passwordMessage, setPasswordMessage] = useState('');
-  const [saving, setSaving] = useState(false);\n  const [deletePassword, setDeletePassword] = useState('');\n  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
   const [prefs, setPrefs] = useState<Preferences>({ nickname: '', username: '', occupation: '', about: '', know: '', response: '', theme: 'dark' });
 
   useEffect(() => {
