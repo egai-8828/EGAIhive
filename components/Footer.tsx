@@ -14,7 +14,7 @@ export function Footer() {
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
             <Hexagon className="h-4 w-4 text-blue-500" strokeWidth={1.85} aria-hidden="true" />
-            <span>{t.brand}</span>
+            <span>EGEI</span>
           </div>
           <p className="text-xs text-slate-400">{t.footer.tagline}</p>
         </div>
