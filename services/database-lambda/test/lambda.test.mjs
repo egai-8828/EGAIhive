@@ -6,7 +6,6 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { newDb } from 'pg-mem';
 import { createHandler } from '../src/handler.mjs';
-import { executeOperation } from '../src/repository.mjs';
 import {
   computeCanonicalSignature,
   createNonceStore,
@@ -29,7 +28,7 @@ function createMemPool() {
       '$1'
     )
     .replace(/END\s*\$\$;/gi, '');
-  // Migration 003 adds this enum value in production; include it in the pg-mem base schema.
+  // pg-mem cannot model PostgreSQL's UNIQUE semantics for multiple NULL phone values.\n  sql = sql.replace('phone_e164 TEXT NOT NULL UNIQUE', 'phone_e164 TEXT');\n  // Migration 003 adds this enum value in production; include it in the pg-mem base schema.
   sql = sql.replace(/'notion'\s*\n\s*\);/, "'notion',\n      'github'\n    );");
   mem.public.none(sql);
   for (const migrationPath of MIGRATION_PATHS.slice(1)) mem.public.none(fs.readFileSync(migrationPath, 'utf8'));
@@ -362,7 +361,6 @@ test('account settings, password changes and conversations are scoped to the aut
   const password = 'InitialPassword!123';
   const salt = crypto.randomBytes(16).toString('hex');
   const passwordHash = salt + ':' + crypto.scryptSync(password, salt, 64).toString('hex');
-  try { await executeOperation(pool, 'auth.register', { name: 'Debug User', email: 'debug@example.com', passwordHash }); } catch (error) { console.error('REGISTER_DEBUG', error); throw error; }
   const registered = await call('auth.register', { name: 'Test User', email: 'test@example.com', passwordHash });
   assert.equal(registered.status, 200);
   const userId = registered.data.user.id;
