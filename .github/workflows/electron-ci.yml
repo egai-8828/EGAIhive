@@ -31,3 +31,5 @@ jobs:
         run: bunx tsc --noEmit
       - name: Build Next.js app
         run: bun run build
+      - name: Database Lambda tests
+        run: node --test services/database-lambda/test/lambda.test.mjs
