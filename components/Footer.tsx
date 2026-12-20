@@ -23,6 +23,9 @@ export function Footer() {
           aria-label="Footer"
           className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-400"
         >
+          <Link href="/help" className="transition-colors hover:text-slate-200 whitespace-nowrap">
+            Help center
+          </Link>
           <Link href="/terms" className="transition-colors hover:text-slate-200 whitespace-nowrap">
             {t.footer.terms}
           </Link>

@@ -1,3 +1,311 @@
 'use client';
-import {useEffect,useState} from 'react';import {useRouter} from 'next/navigation';import {BrainCircuit,LogOut,Plus,Send,Settings2} from 'lucide-react';import {useApp} from '@/components/Providers';
-export default function WorkspacePage(){const router=useRouter();const {userToken,userProfile,setUserSession,locale,authReady}=useApp();const ar=locale==='ar';const [name,setName]=useState('');const [loading,setLoading]=useState(true);useEffect(()=>{if(!authReady)return;if(!userToken){router.replace('/login');return}let live=true;fetch('/api/auth/me',{headers:{Authorization:'Bearer '+userToken}}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'Session expired');if(live)setName(d.user.fullName)}).catch(()=>{if(live){setUserSession(null,null);router.replace('/login')}}).finally(()=>{if(live)setLoading(false)});return()=>{live=false}},[authReady,userToken,router,setUserSession]);function signOut(){setUserSession(null,null);router.push('/')}return <div className="flex h-screen overflow-hidden bg-[#070b13] text-slate-100"><aside className="hidden w-64 shrink-0 flex-col border-r border-slate-800 bg-[#090e18] md:flex"><div className="flex h-16 items-center gap-3 border-b border-slate-800 px-5"><BrainCircuit className="h-6 w-6 text-blue-400"/><span className="font-semibold tracking-wide">ELECTRON</span></div><button className="m-4 flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2.5 text-sm text-slate-200"><Plus className="h-4 w-4"/>{ar?'محادثة جديدة':'New chat'}</button><div className="px-4 pt-5 text-xs uppercase tracking-widest text-slate-500">{ar?'مساحة العمل':'Workspace'}</div><div className="mt-3 px-4 text-sm text-slate-500">{ar?'ستظهر محادثاتك هنا':'Your conversations will appear here'}</div><div className="mt-auto border-t border-slate-800 p-4"><div className="truncate text-sm font-medium">{name||userProfile?.fullName||'Account'}</div><div className="mt-1 truncate text-xs text-slate-500">{userProfile?.email||''}</div><button onClick={signOut} className="mt-4 flex items-center gap-2 text-sm text-slate-400 hover:text-white"><LogOut className="h-4 w-4"/>{ar?'تسجيل الخروج':'Sign out'}</button></div></aside><main className="flex min-w-0 flex-1 flex-col"><header className="flex h-16 items-center justify-between border-b border-slate-800 px-5"><div className="flex items-center gap-3"><BrainCircuit className="h-5 w-5 text-blue-400 md:hidden"/><span className="font-medium">Electron Workspace</span><span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-300">Preview</span></div><button onClick={signOut} className="text-sm text-slate-400 hover:text-white md:hidden"><LogOut className="h-5 w-5"/></button><button onClick={()=>router.push('/')} className="text-sm text-slate-400 hover:text-white">EGEI</button></header><section className="flex flex-1 flex-col items-center justify-center px-5 text-center"><div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-blue-400/20 bg-blue-500/10 text-blue-300"><BrainCircuit className="h-8 w-8"/></div><h1 className="mt-7 text-3xl font-semibold text-white">{loading?(ar?'جارٍ تحميل مساحة العمل':'Loading workspace…'):(ar?'أهلًا '+(name||''):'Hello '+(name||''))}</h1><p className="mt-3 max-w-xl leading-7 text-slate-400">{ar?'تم إنشاء حسابك بنجاح. واجهة Electron جاهزة للتجهيز، وسيتم تفعيل المحادثة بعد ربط النموذج واختبار الخدمة.':'Your account is ready. The Electron workspace shell is in place; live conversations will be enabled after the model endpoint is connected and tested.'}</p><div className="mt-8 flex items-center gap-2 rounded-xl border border-slate-800 bg-[#0c1320] px-4 py-3 text-sm text-slate-400"><Settings2 className="h-4 w-4 text-blue-400"/>{ar?'النموذج غير متصل حاليًا — لن نعرض ردودًا تجريبية على أنها حقيقية.':'Model endpoint not connected yet — no simulated replies are presented as real.'}</div></section><footer className="border-t border-slate-800 p-4"><div className="mx-auto flex max-w-3xl items-center gap-3 rounded-2xl border border-slate-800 bg-[#0c1320] px-4 py-3"><input disabled placeholder={ar?'ستتمكن من مراسلة Electron بعد تفعيل النموذج':'Message Electron when the model is connected'} className="min-w-0 flex-1 bg-transparent text-sm text-slate-200 outline-none placeholder:text-slate-600 disabled:cursor-not-allowed"/><button disabled className="rounded-lg bg-blue-600/40 p-2 text-white/50"><Send className="h-4 w-4"/></button></div><p className="mt-2 text-center text-[10px] text-slate-600">{ar?'قد يخطئ Electron. تحقق من المعلومات المهمة.':'Electron may make mistakes. Verify important information.'}</p></footer></main></div>}
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  Activity, ArrowUp, AudioLines, Bot, Check, ChevronDown, Code2, Copy, File as FileIcon, FileText,
+  Globe2, Languages, Menu, MoreHorizontal, Plus, Search, Settings2, Sparkles, SquarePen,
+  ThumbsDown, ThumbsUp, Trash2, X, LogOut, PanelLeftClose, PanelLeftOpen,
+  Plug, ExternalLink, CircleAlert
+} from 'lucide-react';
+import { useApp } from '@/components/Providers';
+
+type ChatMessage = { id: string; role: 'user' | 'assistant'; content: string; createdAt: number };
+type Chat = { id: string; title: string; updatedAt: number; messages: ChatMessage[] };
+type Plugin = { id: string; name: string; detail: string; icon: string; category: string };
+
+const STORAGE_KEY = 'electron_chat_history_v1';
+const PLUGINS: Plugin[] = [
+  { id: 'gmail', name: 'Gmail', detail: 'Search, summarize and draft email', icon: '✉️', category: 'Google' },
+  { id: 'calendar', name: 'Google Calendar', detail: 'Find events and manage schedules', icon: '📅', category: 'Google' },
+  { id: 'drive', name: 'Google Drive', detail: 'Search and understand your files', icon: '🗂️', category: 'Google' },
+  { id: 'outlook', name: 'Microsoft Outlook', detail: 'Work with mail and calendar', icon: '📨', category: 'Microsoft' },
+  { id: 'slack', name: 'Slack', detail: 'Search team conversations', icon: '💬', category: 'Work' },
+  { id: 'notion', name: 'Notion', detail: 'Find and organize workspace pages', icon: '◻️', category: 'Work' },
+  { id: 'github', name: 'GitHub', detail: 'Explore repositories and issues', icon: '⌘', category: 'Developer' },
+];
+
+const makeChat = (): Chat => ({ id: crypto.randomUUID(), title: 'New chat', updatedAt: Date.now(), messages: [] });
+
+export default function WorkspacePage() {
+  const router = useRouter();
+  const { userToken, userProfile, setUserSession, locale, authReady, toggleLocale } = useApp();
+  const ar = locale === 'ar';
+  const chatStorageKey = userProfile?.id ? STORAGE_KEY + '_' + userProfile.id : STORAGE_KEY;
+  const [chats, setChats] = useState<Chat[]>([]);
+  const [historyReady, setHistoryReady] = useState(false);
+  const [activeId, setActiveId] = useState('');
+  const [input, setInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [pluginOpen, setPluginOpen] = useState(false);
+  const [toast, setToast] = useState('');
+  const [dark, setDark] = useState(true);
+  const [attachments, setAttachments] = useState<File[]>([]);
+  const [name, setName] = useState('');
+  const [mobileSidebar, setMobileSidebar] = useState(false);
+  const [pluginQuery, setPluginQuery] = useState('');
+  const [copied, setCopied] = useState('');
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const activeChat = chats.find(c => c.id === activeId) || null;
+
+  useEffect(() => {
+    if (!authReady) return;
+    if (!userToken) { router.replace('/login'); return; }
+    let live = true;
+    fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + userToken } })
+      .then(async r => {
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || 'Session expired');
+        const settingsResponse = await fetch('/api/account/settings', { headers: { Authorization: 'Bearer ' + userToken } });
+        const settings = settingsResponse.ok ? await settingsResponse.json() : null;
+        if (live) {
+          setName(settings?.preferences?.nickname || settings?.profile?.fullName || d.user.fullName);
+          if (settings?.preferences?.theme) setDark(settings.preferences.theme !== 'light');
+        }
+      })
+      .catch(() => { if (live) { setUserSession(null, null); router.replace('/login'); } })
+      .finally(() => { /* Auth check completed. */ });
+    return () => { live = false; };
+  }, [authReady, userToken, router, setUserSession]);
+
+  useEffect(() => {
+    if (!authReady || !userToken || historyReady) return;
+    let live = true;
+    fetch('/api/conversations', { headers: { Authorization: 'Bearer ' + userToken } })
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to load chat history');
+        if (!live) return;
+        let loaded = Array.isArray(data.conversations) ? data.conversations as Chat[] : [];
+        if (!loaded.length) {
+          try {
+            const cached = JSON.parse(localStorage.getItem(chatStorageKey) || '[]') as Chat[];
+            if (Array.isArray(cached)) loaded = cached;
+          } catch { /* Ignore invalid local history. */ }
+          if (loaded.length) await Promise.all(loaded.map(chat => fetch('/api/conversations', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + userToken },
+            body: JSON.stringify(chat),
+          })));
+        }
+        if (!loaded.length) loaded = [makeChat()];
+        if (live) { setChats(loaded); setActiveId(loaded[0].id); setHistoryReady(true); }
+      })
+      .catch(() => {
+        let loaded: Chat[] = [];
+        try { const cached = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); if (Array.isArray(cached)) loaded = cached; } catch { /* Ignore invalid cache. */ }
+        if (!loaded.length) loaded = [makeChat()];
+        if (live) { setChats(loaded); setActiveId(loaded[0].id); setHistoryReady(true); }
+      });
+    return () => { live = false; };
+  }, [authReady, userToken, historyReady, chatStorageKey]);
+
+  useEffect(() => {
+    if (!historyReady || !userToken) return;
+    localStorage.setItem(chatStorageKey, JSON.stringify(chats));
+    const timer = window.setTimeout(() => {
+      Promise.all(chats.map(chat => fetch('/api/conversations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + userToken },
+        body: JSON.stringify(chat),
+      }))).catch(() => setToast(ar ? 'تعذر مزامنة سجل المحادثات.' : 'Chat history sync failed.'));
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [chats, historyReady, userToken, ar, chatStorageKey]);
+
+  useEffect(() => {
+    try {
+      const prefs = JSON.parse(localStorage.getItem('egei_account_preferences_v1') || '{}');
+      if (prefs.theme) setDark(prefs.theme !== 'light');
+    } catch { /* Ignore invalid preferences. */ }
+  }, []);
+
+  const notify = useCallback((message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast(''), 3200);
+  }, []);
+
+  const newChat = () => {
+    const chat = makeChat();
+    setChats(prev => [chat, ...prev]);
+    setActiveId(chat.id);
+    setInput('');
+    setAttachments([]);
+    setMobileSidebar(false);
+    textareaRef.current?.focus();
+  };
+
+  const sendMessage = () => {
+    const text = input.trim();
+    if (!text && !attachments.length) return;
+    if (!activeChat) { newChat(); return; }
+    const attachmentText = attachments.length ? '\n\n' + (ar ? 'المرفقات: ' : 'Attachments: ') + attachments.map(f => f.name).join(', ') : '';
+    const message: ChatMessage = { id: crypto.randomUUID(), role: 'user', content: text + attachmentText, createdAt: Date.now() };
+    setChats(prev => prev.map(c => c.id === activeId ? {
+      ...c,
+      title: c.messages.length ? c.title : (text.slice(0, 42) || (ar ? 'مرفقات جديدة' : 'New attachments')),
+      updatedAt: Date.now(),
+      messages: [...c.messages, message]
+    } : c));
+    setInput('');
+    setAttachments([]);
+    if (textareaRef.current) textareaRef.current.style.height = 'auto';
+    notify(ar ? 'تم حفظ رسالتك محليًا. نموذج Electron غير متصل بعد.' : 'Message saved locally. Electron model is not connected yet.');
+  };
+
+  const deleteChat = (id: string) => {
+    if (userToken) fetch('/api/conversations/' + encodeURIComponent(id), { method: 'DELETE', headers: { Authorization: 'Bearer ' + userToken } }).catch(() => undefined);
+    const remaining = chats.filter(c => c.id !== id);
+    if (remaining.length) { setChats(remaining); if (activeId === id) setActiveId(remaining[0].id); }
+    else { const next = makeChat(); setChats([next]); setActiveId(next.id); }
+  };
+
+  const copyText = async (text: string, id: string) => {
+    try { await navigator.clipboard.writeText(text); setCopied(id); window.setTimeout(() => setCopied(''), 1600); }
+    catch { notify(ar ? 'تعذر النسخ من المتصفح.' : 'Clipboard access was blocked by the browser.'); }
+  };
+
+  const signOut = () => { setUserSession(null, null); router.push('/'); };
+  const filteredChats = useMemo(() => chats.filter(c => c.title.toLowerCase().includes(search.toLowerCase())), [chats, search]);
+  const filteredPlugins = useMemo(() => PLUGINS.filter(p => (p.name + ' ' + p.category).toLowerCase().includes(pluginQuery.toLowerCase())), [pluginQuery]);
+  const isEmpty = !activeChat?.messages.length;
+  const surface = dark ? 'bg-[#212121] text-[#ececec]' : 'bg-[#f7f7f8] text-[#242424]';
+  const sidebar = dark ? 'bg-[#171717] border-[#2c2c2c]' : 'bg-[#eeeeef] border-[#dddddf]';
+  const subtle = dark ? 'text-[#a1a1aa]' : 'text-[#68686f]';
+  const border = dark ? 'border-[#343434]' : 'border-[#dedee2]';
+
+  return (
+    <div className={`flex h-[100dvh] w-full overflow-hidden ${surface}`} dir={ar ? 'rtl' : 'ltr'}>
+      {mobileSidebar && <button aria-label="Close menu" className="fixed inset-0 z-30 bg-black/50 md:hidden" onClick={() => setMobileSidebar(false)} />}
+      <aside className={`${sidebar} ${mobileSidebar ? 'fixed inset-y-0 z-40 flex w-[280px]' : sidebarOpen ? 'hidden w-[268px] md:flex' : 'hidden w-0'} shrink-0 flex-col border-e transition-all duration-200`}>
+        <div className="flex h-14 items-center justify-between px-3">
+          <button onClick={() => setSidebarOpen(false)} className="rounded-lg p-2 hover:bg-white/10" title={ar ? 'إخفاء القائمة' : 'Close sidebar'}><PanelLeftClose size={19}/></button>
+          <button onClick={() => setSearch(v => v ? '' : ' ')} className="rounded-lg p-2 hover:bg-white/10" title={ar ? 'بحث' : 'Search'}><Search size={19}/></button>
+        </div>
+        <div className="px-3 pb-3">
+          <button onClick={newChat} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm hover:bg-white/10">
+            <SquarePen size={18}/><span>{ar ? 'محادثة جديدة' : 'New chat'}</span><span className="ms-auto text-xs opacity-40">⌘ K</span>
+          </button>
+          <button onClick={() => setPluginOpen(true)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm hover:bg-white/10">
+            <Plug size={18}/><span>{ar ? 'المكونات الإضافية' : 'Explore integrations'}</span>
+          </button>
+          <button onClick={() => router.push('/settings')} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm hover:bg-white/10">
+            <Settings2 size={18}/><span>{ar ? 'الإعدادات' : 'Settings'}</span>
+          </button>
+        </div>
+        <div className="px-4 pb-2 pt-3 text-xs font-semibold ${subtle}">{ar ? 'الأخيرة' : 'Your chats'}</div>
+        <div className="px-3 pb-2">
+          <div className={`flex items-center gap-2 rounded-lg border ${border} px-2.5 py-2`}>
+            <Search size={15} className={subtle}/>
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder={ar ? 'ابحث في المحادثات' : 'Search chats'} className="w-full bg-transparent text-xs outline-none placeholder:opacity-50"/>
+            {search && <button onClick={() => setSearch('')}><X size={14}/></button>}
+          </div>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-2">
+          {filteredChats.length ? filteredChats.map(chat => (
+            <div key={chat.id} className={`group flex items-center gap-1 rounded-lg ${activeId === chat.id ? 'bg-white/10' : 'hover:bg-white/5'}`}>
+              <button onClick={() => { setActiveId(chat.id); setMobileSidebar(false); }} className="min-w-0 flex-1 truncate px-3 py-2.5 text-start text-[13px]">{chat.title}</button>
+              <button onClick={() => deleteChat(chat.id)} className="me-1 hidden rounded-md p-1.5 opacity-60 hover:bg-white/10 group-hover:block" title={ar ? 'حذف' : 'Delete'}><Trash2 size={14}/></button>
+            </div>
+          )) : <p className={`px-3 py-4 text-xs ${subtle}`}>{ar ? 'لا توجد محادثات مطابقة' : 'No matching chats'}</p>}
+        </div>
+        <div className={`border-t ${border} p-3`}>
+          <button onClick={() => router.push('/settings')} className="flex w-full items-center gap-3 rounded-xl p-2 text-start hover:bg-white/10">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-blue-600 text-sm font-semibold text-white">E</div>
+            <div className="min-w-0 flex-1"><div className="truncate text-sm font-medium">{name || userProfile?.fullName || 'EGEI Account'}</div><div className={`truncate text-xs ${subtle}`}>{userProfile?.email || 'Electron workspace'}</div></div>
+            <MoreHorizontal size={18}/>
+          </button>
+        </div>
+      </aside>
+
+      <main className="relative flex min-w-0 flex-1 flex-col">
+        <header className={`flex h-14 shrink-0 items-center justify-between px-3 md:px-5`}>
+          <div className="flex items-center gap-2">
+            {!sidebarOpen && <button onClick={() => setSidebarOpen(true)} className="hidden rounded-lg p-2 hover:bg-white/10 md:block"><PanelLeftOpen size={19}/></button>}
+            <button onClick={() => setMobileSidebar(true)} className="rounded-lg p-2 hover:bg-white/10 md:hidden"><Menu size={20}/></button>
+            <button onClick={() => setPluginOpen(true)} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-[17px] font-semibold hover:bg-white/5">
+              Electron <span className={`text-xs font-normal ${subtle}`}>Preview</span><ChevronDown size={16} className={subtle}/>
+            </button>
+          </div>
+          <div className="flex items-center gap-1">
+            <div className={`hidden items-center gap-1 rounded-full border ${border} px-2.5 py-1.5 text-[11px] ${subtle} sm:flex`}><span className="h-1.5 w-1.5 rounded-full bg-amber-400"/>{ar ? 'النموذج غير متصل' : 'Model offline'}</div>
+            <button onClick={toggleLocale} className="rounded-lg p-2 hover:bg-white/10" title="Language"><Languages size={18}/></button>
+            <button onClick={() => router.push('/settings')} className="rounded-lg p-2 hover:bg-white/10" title="Settings"><Settings2 size={18}/></button>
+            <button onClick={signOut} className="rounded-lg p-2 hover:bg-white/10" title={ar ? 'تسجيل الخروج' : 'Sign out'}><LogOut size={18}/></button>
+          </div>
+        </header>
+
+        {isEmpty ? (
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 pb-8">
+            <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-blue-600 shadow-lg shadow-blue-950/30"><Sparkles size={25} className="text-white"/></div>
+            <h1 className="mb-2 text-center text-2xl font-semibold tracking-tight md:text-[28px]">{ar ? 'بماذا يمكنني مساعدتك؟' : 'What can I help with?'}</h1>
+            <p className={`mb-8 text-center text-sm ${subtle}`}>{ar ? 'اسأل Electron أو ابدأ بمهمة جديدة.' : 'Ask Electron anything or start with a task.'}</p>
+            <div className="grid w-full max-w-2xl grid-cols-1 gap-3 sm:grid-cols-2">
+              {[
+                { icon: <FileText size={18}/>, title: ar ? 'لخّص مستندًا' : 'Summarize a document', desc: ar ? 'استخرج أهم النقاط بسرعة' : 'Extract the key points quickly', prompt: ar ? 'ساعدني في تلخيص مستند واستخراج أهم النقاط.' : 'Help me summarize a document and extract its key points.' },
+                { icon: <Code2 size={18}/>, title: ar ? 'اكتب كودًا' : 'Write some code', desc: ar ? 'ابنِ أو صحّح مشروعًا' : 'Build or debug a project', prompt: ar ? 'ساعدني في كتابة كود وشرح طريقة عمله.' : 'Help me write code and explain how it works.' },
+                { icon: <Activity size={18}/>, title: ar ? 'حلّل بيانات' : 'Analyze data', desc: ar ? 'حوّل الأرقام إلى رؤى' : 'Turn numbers into insights', prompt: ar ? 'أريد تحليل مجموعة بيانات واستخراج مؤشرات مهمة.' : 'I want to analyze a dataset and identify useful insights.' },
+                { icon: <Globe2 size={18}/>, title: ar ? 'تعلّم شيئًا جديدًا' : 'Learn something new', desc: ar ? 'اشرح مفهومًا خطوة بخطوة' : 'Understand a concept step by step', prompt: ar ? 'اشرح لي مفهومًا جديدًا خطوة بخطوة مع أمثلة.' : 'Teach me a new concept step by step with examples.' },
+              ].map(item => <button key={item.title} onClick={() => { setInput(item.prompt); textareaRef.current?.focus(); }} className={`rounded-2xl border ${border} p-4 text-start transition hover:bg-white/5`}><div className="mb-3 flex items-center gap-2 text-sm font-medium">{item.icon}{item.title}</div><p className={`text-xs ${subtle}`}>{item.desc}</p></button>)}
+            </div>
+          </div>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-5">
+            <div className="mx-auto max-w-3xl space-y-7">
+              {activeChat?.messages.map(message => (
+                <div key={message.id} className={`group flex gap-3 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                  {message.role === 'assistant' && <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-blue-600"><Bot size={17}/></div>}
+                  <div className={`max-w-[88%] ${message.role === 'user' ? 'rounded-3xl bg-[#303030] px-5 py-3.5' : 'pt-1'}`}>
+                    <div className="whitespace-pre-wrap text-[15px] leading-7">{message.content}</div>
+                    <div className={`mt-2 flex items-center gap-1 opacity-0 transition group-hover:opacity-100 ${message.role === 'user' ? 'justify-end' : ''}`}>
+                      <button onClick={() => copyText(message.content, message.id)} className="rounded-md p-1.5 hover:bg-white/10" title={ar ? 'نسخ' : 'Copy'}>{copied === message.id ? <Check size={14}/> : <Copy size={14}/>}</button>
+                      {message.role === 'assistant' && <><button className="rounded-md p-1.5 hover:bg-white/10"><ThumbsUp size={14}/></button><button className="rounded-md p-1.5 hover:bg-white/10"><ThumbsDown size={14}/></button></>}
+                    </div>
+                  </div>
+                  {message.role === 'user' && <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#4b5563] text-xs font-semibold">You</div>}
+                </div>
+              ))}
+              <div className={`rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-xs leading-5 text-amber-200/90`}><div className="mb-1 flex items-center gap-2 font-medium"><CircleAlert size={14}/>{ar ? 'وضع المعاينة' : 'Preview mode'}</div>{ar ? 'تم حفظ رسائلك على هذا الجهاز فقط. لن يتم توليد ردود حتى يتم توصيل نموذج Electron.' : 'Your messages are saved on this device only. Replies will be generated once the Electron model endpoint is connected.'}</div>
+            </div>
+          </div>
+        )}
+
+        <div className="shrink-0 px-3 pb-3 pt-2 md:px-5">
+          <div className={`mx-auto max-w-3xl rounded-[26px] border ${dark ? 'border-[#424242] bg-[#303030]' : 'border-[#d7d7dc] bg-white'} shadow-sm`}>
+            {attachments.length > 0 && <div className="flex flex-wrap gap-2 px-4 pt-3">{attachments.map((f, i) => <div key={f.name + i} className="flex max-w-[220px] items-center gap-2 rounded-lg border border-white/10 px-2.5 py-2 text-xs"><FileIcon size={14}/><span className="truncate">{f.name}</span><button onClick={() => setAttachments(prev => prev.filter((_, j) => j !== i))}><X size={13}/></button></div>)}</div>}
+            <textarea ref={textareaRef} value={input} onChange={e => { setInput(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 180) + 'px'; }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }} rows={1} placeholder={ar ? 'اسأل Electron أي شيء' : 'Message Electron'} className="max-h-[180px] min-h-[54px] w-full resize-none bg-transparent px-5 pb-2 pt-4 text-[15px] outline-none placeholder:text-[#999]"/>
+            <div className="flex items-center justify-between px-3 pb-3">
+              <div className="flex items-center gap-1">
+                <input ref={fileRef} type="file" multiple className="hidden" onChange={e => setAttachments(prev => [...prev, ...Array.from(e.target.files || [])])}/>
+                <button onClick={() => fileRef.current?.click()} className="rounded-full p-2.5 hover:bg-white/10" title={ar ? 'إرفاق ملفات' : 'Attach files'}><Plus size={19}/></button>
+                <button onClick={() => setPluginOpen(true)} className="flex items-center gap-1.5 rounded-full px-3 py-2 text-xs hover:bg-white/10"><Plug size={15}/>{ar ? 'الأدوات' : 'Tools'}</button>
+                <button onClick={() => notify(ar ? 'البحث على الويب غير مفعّل في المعاينة.' : 'Web search is not enabled in this preview.')} className="hidden items-center gap-1.5 rounded-full px-3 py-2 text-xs hover:bg-white/10 sm:flex"><Globe2 size={15}/>{ar ? 'بحث' : 'Search'}</button>
+              </div>
+              <div className="flex items-center gap-2">
+                <button onClick={() => notify(ar ? 'الإدخال الصوتي سيُضاف عند ربط خدمة الصوت.' : 'Voice input will be available after the voice service is connected.')} className="rounded-full p-2.5 hover:bg-white/10" title={ar ? 'صوت' : 'Voice'}><AudioLines size={18}/></button>
+                <button onClick={sendMessage} disabled={!input.trim() && !attachments.length} className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-black transition hover:bg-white/80 disabled:cursor-not-allowed disabled:bg-white/20 disabled:text-white/40" title={ar ? 'إرسال' : 'Send'}><ArrowUp size={19}/></button>
+              </div>
+            </div>
+          </div>
+          <p className={`mx-auto mt-2 max-w-3xl text-center text-[10px] ${subtle}`}>{ar ? 'قد يخطئ Electron. تحقق من المعلومات المهمة. • وضع معاينة' : 'Electron can make mistakes. Check important info. • Preview mode'}</p>
+        </div>
+      </main>
+
+      {toast && <div role="status" className="fixed bottom-24 left-1/2 z-[70] -translate-x-1/2 rounded-xl border border-white/10 bg-[#333] px-4 py-3 text-xs text-white shadow-xl">{toast}</div>}
+
+      {pluginOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3" onClick={() => setPluginOpen(false)}>
+        <section onClick={e => e.stopPropagation()} className={`w-full max-w-xl rounded-2xl border ${border} ${dark ? 'bg-[#202020]' : 'bg-white'} p-5 shadow-2xl`}>
+          <div className="mb-4 flex items-center justify-between"><div><h2 className="text-lg font-semibold">{ar ? 'المكونات الإضافية' : 'Integrations'}</h2><p className={`mt-1 text-xs ${subtle}`}>{ar ? 'اربط أدواتك لتوسيع قدرات Electron.' : 'Connect your tools to extend Electron.'}</p></div><button onClick={() => setPluginOpen(false)} className="rounded-lg p-2 hover:bg-white/10"><X size={18}/></button></div>
+          <div className={`mb-4 flex items-center gap-2 rounded-xl border ${border} px-3 py-2.5`}><Search size={16} className={subtle}/><input value={pluginQuery} onChange={e => setPluginQuery(e.target.value)} placeholder={ar ? 'ابحث عن تكامل' : 'Search integrations'} className="w-full bg-transparent text-sm outline-none"/></div>
+          <div className="max-h-[55vh] space-y-2 overflow-y-auto">
+            {filteredPlugins.map(p => <div key={p.id} className={`flex items-center gap-3 rounded-xl border ${border} p-3`}><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/5 text-xl">{p.icon}</div><div className="min-w-0 flex-1"><div className="text-sm font-medium">{p.name}</div><div className={`mt-0.5 text-xs ${subtle}`}>{p.detail}</div><div className={`mt-1 text-[10px] ${subtle}`}>{p.category} · {ar ? 'يتطلب إعداد OAuth' : 'OAuth setup required'}</div></div><span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-[10px] text-amber-300">{ar ? 'غير متصل' : 'Not connected'}</span></div>)}
+          </div>
+          <div className={`mt-4 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-200/90`}>{ar ? 'هذه قائمة الواجهة فقط. التفعيل الفعلي يحتاج OAuth آمنًا وربط API واختبارات لكل مزود.' : 'This is the integration catalog UI only. Live access requires secure OAuth, provider APIs, token storage and tests.'}</div>
+          <div className="mt-4 flex items-center justify-between"><button onClick={() => { setPluginOpen(false); router.push('/admin/integrations'); }} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-white/10">{ar ? 'إدارة التكاملات' : 'Manage integrations'}<ExternalLink size={14}/></button><button onClick={() => setPluginOpen(false)} className="rounded-lg bg-white px-4 py-2 text-sm font-medium text-black">{ar ? 'تم' : 'Done'}</button></div>
+        </section>
+      </div>}
+
+    </div>
+  );
+}
