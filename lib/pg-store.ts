@@ -230,7 +230,7 @@ export async function executePgOperation(
       const name = assertNonEmptyString(payload.name, 'name', 80);
       const email = assertNonEmptyString(payload.email, 'email', 160).toLowerCase();
       const passwordHash = assertNonEmptyString(payload.passwordHash, 'passwordHash', 256);
-      if (!/^[^\s@]+@[^\s@]+\\.[^\s@]{2,}$/.test(email)) throw new PgRepositoryError('Enter a valid email address.', 400, 'VALIDATION_ERROR');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new PgRepositoryError('Enter a valid email address.', 400, 'VALIDATION_ERROR');
       return withPgTransaction(pool, async (client) => {
         const exists = await client.query('SELECT user_id FROM user_credentials WHERE LOWER(email) = $1', [email]);
         if ((exists.rowCount ?? 0) > 0) throw new PgRepositoryError('An account with this email already exists.', 409, 'EMAIL_IN_USE');
