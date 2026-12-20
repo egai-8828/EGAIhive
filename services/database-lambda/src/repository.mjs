@@ -44,9 +44,9 @@ function mapUserRow(row) {
   return {
     id: String(row.id),
     fullName: String(row.full_name),
-    countryCode: String(row.country_code),
-    countryName: String(row.country_name),
-    phoneE164: String(row.phone_e164),
+    countryCode: row.country_code ? String(row.country_code) : '',
+    countryName: row.country_name ? String(row.country_name) : '',
+    phoneE164: row.phone_e164 ? String(row.phone_e164) : '',
     email: row.email ? String(row.email) : null,
     status: String(row.status),
     invitedByUserId: row.invited_by_user_id ? String(row.invited_by_user_id) : null,
@@ -183,11 +183,11 @@ export async function executeOperation(pool, operation, payload, env = process.e
       const passwordHash = assertNonEmptyString(payload.passwordHash, 'passwordHash', 256);
       if (!/^[^\s@]+@[^\s@]+\\.[^\s@]{2,}$/.test(email)) throw new RepositoryError('Enter a valid email address.', 400, 'VALIDATION_ERROR');
       return withTransaction(pool, async (client) => {
-        const exists = await client.query('SELECT id FROM users WHERE LOWER(email) = $1', [email]);
+        const exists = await client.query('SELECT user_id FROM user_credentials WHERE LOWER(email) = $1', [email]);
         if (exists.rowCount) throw new RepositoryError('An account with this email already exists.', 409, 'EMAIL_IN_USE');
         const userId = 'usr_' + crypto.randomUUID();
         await client.query("INSERT INTO users (id, full_name, country_code, country_name, phone_e164, email, status, created_at, activated_at, updated_at) VALUES ($1,$2,NULL,NULL,NULL,$3,'activated',NOW(),NOW(),NOW())", [userId, name, email]);
-        await client.query('INSERT INTO user_credentials (user_id, password_hash) VALUES ($1,$2)', [userId, passwordHash]);
+        await client.query('INSERT INTO user_credentials (user_id, email, password_hash) VALUES ($1,$2,$3)', [userId, email, passwordHash]);
         await ensureUserProvisioned(client, userId);
         const row = await client.query('SELECT id,full_name,country_code,country_name,phone_e164,email,status::text AS status,invited_by_user_id,created_at,activated_at,updated_at FROM users WHERE id=$1',[userId]);
         return { user: mapUserRow(row.rows[0]) };
@@ -196,7 +196,7 @@ export async function executeOperation(pool, operation, payload, env = process.e
     case 'auth.loginWithPassword': {
       const email = assertNonEmptyString(payload.email, 'email', 160).toLowerCase();
       const password = typeof payload.password === 'string' ? payload.password : '';
-      const res = await pool.query("SELECT u.id,u.full_name,u.country_code,u.country_name,u.phone_e164,u.email,u.status::text AS status,u.invited_by_user_id,u.created_at,u.activated_at,u.updated_at,c.password_hash FROM users u JOIN user_credentials c ON c.user_id=u.id WHERE LOWER(u.email)=$1", [email]);
+      const res = await pool.query("SELECT u.id,u.full_name,u.country_code,u.country_name,u.phone_e164,u.email,u.status::text AS status,u.invited_by_user_id,u.created_at,u.activated_at,u.updated_at,c.password_hash FROM users u JOIN user_credentials c ON c.user_id=u.id WHERE LOWER(c.email)=$1", [email]);
       const row = res.rowCount ? res.rows[0] : null;
       if (!row || !verifyPasswordScrypt(password, row.password_hash)) throw new RepositoryError('Invalid email or password.', 401, 'INVALID_CREDENTIALS');
       if (row.status === 'suspended') throw new RepositoryError('This account has been suspended.', 403, 'ACCOUNT_SUSPENDED');
