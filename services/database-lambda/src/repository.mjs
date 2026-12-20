@@ -668,6 +668,11 @@ export async function executeOperation(pool, operation, payload, env = process.e
       const row = res.rows[0];
       return { conversation: { id: row.id, title: row.title, messages: row.messages || [], createdAt: toIso(row.created_at), updatedAt: toIso(row.updated_at) } };
     }
+    case 'conversations.clear': {
+      const userId = assertNonEmptyString(payload.userId, 'userId', 80);
+      await pool.query('DELETE FROM user_conversations WHERE user_id=$1', [userId]);
+      return { cleared: true };
+    }
     case 'conversations.delete': {
       const userId = assertNonEmptyString(payload.userId, 'userId', 80);
       const id = assertNonEmptyString(payload.id, 'id', 80);
