@@ -29,13 +29,13 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'EGAI Hive — Your AI. Your Data. Your Choice.',
+  title: 'EGEI — Meet Electron.',
   description:
-    'Early access registration and invitation portal for EGAI Hive. Reserve your spot, verify via WhatsApp, and choose your future tool integrations.',
+    'EGEI builds artificial intelligence technology. Meet Electron, our AI model and intelligent assistant.',
   openGraph: {
     title: 'EGAI Hive — Your AI. Your Data. Your Choice.',
     description:
-      'One intelligent assistant. Your connected tools. Your control. Reserve your early access to EGAI Hive.',
+      'Meet Electron. Intelligence built to help you think, learn, create, and solve.',
     type: 'website',
   },
   twitter: {
