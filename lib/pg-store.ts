@@ -646,6 +646,102 @@ export async function executePgOperation(
       return { user };
     }
 
+    case 'account.getSettings': {
+      const userId = assertNonEmptyString(payload.userId, 'userId', 80);
+      const res = await pool.query(
+        `SELECT u.id,u.full_name,u.email,s.username,COALESCE(s.preferences,'{}'::jsonb) AS preferences
+         FROM users u LEFT JOIN user_settings s ON s.user_id=u.id WHERE u.id=$1`,
+        [userId]
+      );
+      if ((res.rowCount ?? 0) === 0) throw new PgRepositoryError('Account not found.', 404, 'ACCOUNT_NOT_FOUND');
+      const row = res.rows[0];
+      return { profile: { id: row.id, fullName: row.full_name, email: row.email, username: row.username || '' }, preferences: row.preferences || {} };
+    }
+    case 'account.updateSettings': {
+      const userId = assertNonEmptyString(payload.userId, 'userId', 80);
+      const name = payload.fullName === undefined ? undefined : assertNonEmptyString(payload.fullName, 'fullName', 80);
+      const username = payload.username === undefined ? undefined : String(payload.username).trim();
+      if (username !== undefined && username !== '' && !/^[A-Za-z0-9_]{3,30}$/.test(username)) throw new PgRepositoryError('Username must be 3–30 letters, numbers or underscores.', 400, 'INVALID_USERNAME');
+      const source = payload.preferences && typeof payload.preferences === 'object' && !Array.isArray(payload.preferences) ? payload.preferences as Record<string, unknown> : {};
+      const clean: Record<string, string> = {};
+      for (const key of ['nickname','occupation','about','know','response','theme','language']) {
+        const value = source[key];
+        if (value !== undefined) {
+          if (typeof value !== 'string' || value.length > 5000) throw new PgRepositoryError('Invalid preference value.', 400, 'INVALID_PREFERENCES');
+          clean[key] = value;
+        }
+      }
+      try {
+        return await withPgTransaction(pool, async (client) => {
+          if (name !== undefined) await client.query('UPDATE users SET full_name=$2,updated_at=NOW() WHERE id=$1', [userId, name]);
+          await client.query(
+            `INSERT INTO user_settings(user_id,username,preferences,updated_at)
+             VALUES($1,$2,$3::jsonb,NOW())
+             ON CONFLICT(user_id) DO UPDATE SET
+               username=CASE WHEN $2::text IS NULL THEN user_settings.username ELSE EXCLUDED.username END,
+               preferences=user_settings.preferences || EXCLUDED.preferences,
+               updated_at=NOW()`,
+            [userId, username === undefined ? null : (username || null), JSON.stringify(clean)]
+          );
+          const result = await client.query(
+            `SELECT u.id,u.full_name,u.email,s.username,COALESCE(s.preferences,'{}'::jsonb) AS preferences
+             FROM users u LEFT JOIN user_settings s ON s.user_id=u.id WHERE u.id=$1`,
+            [userId]
+          );
+          const row = result.rows[0];
+          return { profile: { id: row.id, fullName: row.full_name, email: row.email, username: row.username || '' }, preferences: row.preferences || {} };
+        });
+      } catch (error) {
+        if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505') throw new PgRepositoryError('This username is already in use.', 409, 'USERNAME_IN_USE');
+        throw error;
+      }
+    }
+    case 'account.changePassword': {
+      const userId = assertNonEmptyString(payload.userId, 'userId', 80);
+      const currentPassword = typeof payload.currentPassword === 'string' ? payload.currentPassword : '';
+      const newPassword = typeof payload.newPassword === 'string' ? payload.newPassword : '';
+      if (newPassword.length < 8 || newPassword.length > 128) throw new PgRepositoryError('New password must be 8–128 characters.', 400, 'INVALID_PASSWORD');
+      const res = await pool.query('SELECT password_hash FROM user_credentials WHERE user_id=$1', [userId]);
+      if ((res.rowCount ?? 0) === 0 || !verifyPassword(currentPassword, String(res.rows[0].password_hash))) throw new PgRepositoryError('Current password is incorrect.', 401, 'INVALID_CREDENTIALS');
+      await pool.query('UPDATE user_credentials SET password_hash=$2,updated_at=NOW() WHERE user_id=$1', [userId, hashPassword(newPassword)]);
+      return { changed: true };
+    }
+    case 'conversations.list': {
+      const userId = assertNonEmptyString(payload.userId, 'userId', 80);
+      const res = await pool.query(
+        `SELECT id,title,messages,created_at,updated_at FROM user_conversations
+         WHERE user_id=$1 ORDER BY updated_at DESC LIMIT 500`,
+        [userId]
+      );
+      return { conversations: res.rows.map(row => ({ id: row.id, title: row.title, messages: row.messages || [], createdAt: toIso(row.created_at), updatedAt: toIso(row.updated_at) })) };
+    }
+    case 'conversations.save': {
+      const userId = assertNonEmptyString(payload.userId, 'userId', 80);
+      const id = assertNonEmptyString(payload.id, 'id', 80);
+      const title = assertNonEmptyString(payload.title || 'New chat', 'title', 120);
+      const messages = Array.isArray(payload.messages) ? payload.messages : [];
+      if (messages.length > 200) throw new PgRepositoryError('A conversation cannot contain more than 200 messages.', 400, 'MESSAGE_LIMIT');
+      for (const message of messages) {
+        if (!message || !['user','assistant'].includes(message.role) || typeof message.content !== 'string' || message.content.length > 20000) throw new PgRepositoryError('Invalid conversation message.', 400, 'INVALID_MESSAGE');
+      }
+      const res = await pool.query(
+        `INSERT INTO user_conversations(id,user_id,title,messages,updated_at)
+         VALUES($1,$2,$3,$4::jsonb,NOW())
+         ON CONFLICT(id) DO UPDATE SET title=EXCLUDED.title,messages=EXCLUDED.messages,updated_at=NOW()
+         WHERE user_conversations.user_id=EXCLUDED.user_id
+         RETURNING id,title,messages,created_at,updated_at`,
+        [id,userId,title,JSON.stringify(messages)]
+      );
+      if ((res.rowCount ?? 0) === 0) throw new PgRepositoryError('Conversation not found.', 404, 'CONVERSATION_NOT_FOUND');
+      const row = res.rows[0];
+      return { conversation: { id: row.id, title: row.title, messages: row.messages || [], createdAt: toIso(row.created_at), updatedAt: toIso(row.updated_at) } };
+    }
+    case 'conversations.delete': {
+      const userId = assertNonEmptyString(payload.userId, 'userId', 80);
+      const id = assertNonEmptyString(payload.id, 'id', 80);
+      await pool.query('DELETE FROM user_conversations WHERE id=$1 AND user_id=$2', [id,userId]);
+      return { deleted: true };
+    }
     case 'invitations.getPublic': {
       const code = assertNonEmptyString(payload.code, 'code', 40).toUpperCase();
       const res = await pool.query<{
