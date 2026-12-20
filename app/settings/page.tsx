@@ -48,7 +48,6 @@ export default function SettingsPage() {
         if (!live) return;
         setProfileName(data.profile.fullName || '');
         setPrefs(p => ({ ...p, ...(data.preferences || {}), username: data.profile.username || '' }));
-        if (data.preferences?.theme) setDark(data.preferences.theme !== 'light');
         localStorage.setItem(PREFS_KEY, JSON.stringify({ ...data.preferences, username: data.profile.username || '' }));
       })
       .catch(() => {
