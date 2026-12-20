@@ -1139,6 +1139,61 @@ export async function executePgOperation(
       });
     }
 
+    case 'admin.integrations.list': {
+      const result = await pool.query<{
+        provider: string; display_name: string; description: string;
+        category: string; enabled: boolean; scopes: string[] | null;
+        updated_at: string | Date;
+      }>(
+        `SELECT provider, display_name, description, category, enabled, scopes, updated_at
+         FROM integration_catalog ORDER BY category, display_name`
+      );
+      return {
+        integrations: result.rows.map((row) => ({
+          provider: String(row.provider),
+          displayName: String(row.display_name),
+          description: String(row.description),
+          category: String(row.category),
+          enabled: Boolean(row.enabled),
+          scopes: Array.isArray(row.scopes) ? row.scopes : [],
+          updatedAt: toIso(row.updated_at),
+        })),
+      };
+    }
+
+    case 'admin.integrations.update': {
+      const provider = assertProvider(payload.provider);
+      if (typeof payload.enabled !== 'boolean') {
+        throw new PgRepositoryError('enabled must be a boolean.', 400, 'VALIDATION_ERROR');
+      }
+      const result = await pool.query<{
+        provider: string; display_name: string; description: string;
+        category: string; enabled: boolean; scopes: string[] | null;
+        updated_at: string | Date;
+      }>(
+        `UPDATE integration_catalog
+         SET enabled = $2, updated_at = NOW()
+         WHERE provider = $1
+         RETURNING provider, display_name, description, category, enabled, scopes, updated_at`,
+        [provider, payload.enabled]
+      );
+      if ((result.rowCount ?? 0) === 0) {
+        throw new PgRepositoryError('Integration provider not found.', 404, 'INTEGRATION_NOT_FOUND');
+      }
+      const row = result.rows[0];
+      return {
+        integration: {
+          provider: String(row.provider),
+          displayName: String(row.display_name),
+          description: String(row.description),
+          category: String(row.category),
+          enabled: Boolean(row.enabled),
+          scopes: Array.isArray(row.scopes) ? row.scopes : [],
+          updatedAt: toIso(row.updated_at),
+        },
+      };
+    }
+
     default:
       throw new PgRepositoryError('Operation is not permitted.', 403, 'FORBIDDEN_OPERATION');
   }
