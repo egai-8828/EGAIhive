@@ -7,6 +7,7 @@ interface UserSummary {
   id: string;
   fullName: string;
   phoneE164: string;
+  email?: string | null;
   countryName: string;
   status: string;
 }
