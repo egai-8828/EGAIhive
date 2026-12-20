@@ -25,6 +25,7 @@ interface AppContextValue {
   t: (typeof TRANSLATIONS)['en'] | (typeof TRANSLATIONS)['ar'];
   isRtl: boolean;
   userToken: string | null;
+  authReady: boolean;
   userProfile: UserSummary | null;
   setUserSession: (token: string | null, user: UserSummary | null) => void;
   adminToken: string | null;
@@ -65,6 +66,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     getLocaleServerSnapshot
   );
   const [userToken, setUserToken] = useState<string | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [userProfile, setUserProfile] = useState<UserSummary | null>(null);
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [adminProfile, setAdminProfile] = useState<AdminSummary | null>(null);
@@ -75,6 +77,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       const profile = window.sessionStorage.getItem('egei_user_profile');
       if (token && profile) { setUserToken(token); setUserProfile(JSON.parse(profile) as UserSummary); }
     } catch { /* Ignore unavailable session storage. */ }
+    finally { setAuthReady(true); }
   }, []);
 
   useEffect(() => {
@@ -129,6 +132,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         t: TRANSLATIONS[locale],
         isRtl: locale === 'ar',
         userToken,
+        authReady,
         userProfile,
         setUserSession,
         adminToken,
