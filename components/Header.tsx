@@ -12,7 +12,7 @@ export function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const primaryHref = userToken ? '/workspace' : '/signup';
-  const primaryLabel = userToken ? 'Electron Workspace' : (locale === 'ar' ? 'إنشاء حساب' : 'Create account');
+  const primaryLabel = userToken ? (locale === 'ar' ? 'مساحة Electron' : 'Electron Workspace') : (locale === 'ar' ? 'إنشاء حساب' : 'Create account');
 
   const isHome = pathname === '/';
 
