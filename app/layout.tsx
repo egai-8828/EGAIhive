@@ -33,7 +33,7 @@ export const metadata: Metadata = {
   description:
     'EGEI builds artificial intelligence technology. Meet Electron, our AI model and intelligent assistant.',
   openGraph: {
-    title: 'EGAI Hive — Your AI. Your Data. Your Choice.',
+    title: 'EGEI — Meet Electron.',
     description:
       'Meet Electron. Intelligence built to help you think, learn, create, and solve.',
     type: 'website',
@@ -42,7 +42,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'EGAI Hive — Your AI. Your Data. Your Choice.',
     description:
-      'One intelligent assistant. Your connected tools. Your control. Reserve your early access to EGAI Hive.',
+      'Meet Electron. Intelligence built to help you think, learn, create, and solve.',
   },
 };
 
