@@ -292,6 +292,13 @@ export default function AdminDashboardPage() {
   return (
     <div className="flex min-h-screen flex-col bg-[#050811] text-slate-100">
       <Header />
+      {adminToken && (
+        <div className="border-b border-slate-800 bg-[#080d18] px-4 py-3 text-right">
+          <Link href="/admin/integrations" className="text-sm font-medium text-blue-300 hover:text-blue-200">
+            Manage integrations →
+          </Link>
+        </div>
+      )}
 
       <main className="flex-1 px-4 py-12 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-6xl">
