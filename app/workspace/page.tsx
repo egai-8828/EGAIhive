@@ -31,7 +31,7 @@ export default function WorkspacePage() {
   const router = useRouter();
   const { userToken, userProfile, setUserSession, locale, authReady, toggleLocale } = useApp();
   const ar = locale === 'ar';
-  const [chats, setChats] = useState<Chat[]>([]);
+  const [chats, setChats] = useState<Chat[]>([]);\n  const [historyReady, setHistoryReady] = useState(false);
   const [activeId, setActiveId] = useState('');
   const [input, setInput] = useState('');
   const [search, setSearch] = useState('');
@@ -60,21 +60,48 @@ export default function WorkspacePage() {
   }, [authReady, userToken, router, setUserSession]);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as Chat[];
-        if (Array.isArray(parsed) && parsed.length) { setChats(parsed); setActiveId(parsed[0].id); return; }
-      }
-    } catch { /* Ignore invalid local history. */ }
-    const first = makeChat();
-    setChats([first]);
-    setActiveId(first.id);
-  }, []);
+    if (!authReady || !userToken || historyReady) return;
+    let live = true;
+    fetch('/api/conversations', { headers: { Authorization: 'Bearer ' + userToken } })
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to load chat history');
+        if (!live) return;
+        let loaded = Array.isArray(data.conversations) ? data.conversations as Chat[] : [];
+        if (!loaded.length) {
+          try {
+            const cached = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]') as Chat[];
+            if (Array.isArray(cached)) loaded = cached;
+          } catch { /* Ignore invalid local history. */ }
+          if (loaded.length) await Promise.all(loaded.map(chat => fetch('/api/conversations', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + userToken },
+            body: JSON.stringify(chat),
+          })));
+        }
+        if (!loaded.length) loaded = [makeChat()];
+        if (live) { setChats(loaded); setActiveId(loaded[0].id); setHistoryReady(true); }
+      })
+      .catch(() => {
+        let loaded: Chat[] = [];
+        try { const cached = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); if (Array.isArray(cached)) loaded = cached; } catch { /* Ignore invalid cache. */ }
+        if (!loaded.length) loaded = [makeChat()];
+        if (live) { setChats(loaded); setActiveId(loaded[0].id); setHistoryReady(true); }
+      });
+    return () => { live = false; };
+  }, [authReady, userToken, historyReady]);
 
   useEffect(() => {
-    if (chats.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(chats));
-  }, [chats]);
+    if (!historyReady || !userToken) return;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(chats));
+    const timer = window.setTimeout(() => {
+      Promise.all(chats.map(chat => fetch('/api/conversations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + userToken },
+        body: JSON.stringify(chat),
+      }))).catch(() => notify(ar ? 'تعذر مزامنة سجل المحادثات.' : 'Chat history sync failed.'));
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [chats, historyReady, userToken, ar, notify]);
 
   useEffect(() => {
     try {
@@ -117,6 +144,7 @@ export default function WorkspacePage() {
   };
 
   const deleteChat = (id: string) => {
+    if (userToken) fetch('/api/conversations/' + encodeURIComponent(id), { method: 'DELETE', headers: { Authorization: 'Bearer ' + userToken } }).catch(() => undefined);
     const remaining = chats.filter(c => c.id !== id);
     if (remaining.length) { setChats(remaining); if (activeId === id) setActiveId(remaining[0].id); }
     else { const next = makeChat(); setChats([next]); setActiveId(next.id); }
