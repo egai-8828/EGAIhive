@@ -18,7 +18,7 @@ type Integration = {
 
 export default function AdminIntegrationsPage() {
   const router = useRouter();
-  const { adminToken } = useApp();
+  const { adminToken, authReady } = useApp();
   const [items, setItems] = useState<Integration[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -44,12 +44,13 @@ export default function AdminIntegrationsPage() {
   }, [adminToken]);
 
   useEffect(() => {
+    if (!authReady) return;
     if (!adminToken) {
       router.replace('/admin');
       return;
     }
     void load();
-  }, [adminToken, load, router]);
+  }, [adminToken, authReady, load, router]);
 
   async function setEnabled(item: Integration, enabled: boolean) {
     if (!adminToken) return;
