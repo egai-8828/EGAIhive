@@ -1,0 +1,1 @@
+import {NextRequest,NextResponse} from 'next/server';import {requireUserSession} from '@/lib/store';import {handleApiError} from '@/lib/api-response';export async function GET(req:NextRequest){try{return NextResponse.json({user:await requireUserSession(req.headers.get('authorization'))})}catch(e){return handleApiError(e)}}

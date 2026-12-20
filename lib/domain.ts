@@ -13,7 +13,8 @@ export type IntegrationProvider =
   | 'google_drive'
   | 'microsoft_outlook'
   | 'slack'
-  | 'notion';
+  | 'notion'
+  | 'github';
 
 export type InvitationStatus = 'active' | 'exhausted';
 
@@ -24,6 +25,7 @@ export const INTEGRATION_PROVIDERS: IntegrationProvider[] = [
   'microsoft_outlook',
   'slack',
   'notion',
+  'github',
 ];
 
 export const MAX_INVITATIONS_PER_USER = 3;

@@ -86,9 +86,9 @@ function mapUserRow(row: Record<string, unknown>) {
   return {
     id: String(row.id),
     fullName: String(row.full_name),
-    countryCode: String(row.country_code),
-    countryName: String(row.country_name),
-    phoneE164: String(row.phone_e164),
+    countryCode: row.country_code ? String(row.country_code) : '',
+    countryName: row.country_name ? String(row.country_name) : '',
+    phoneE164: row.phone_e164 ? String(row.phone_e164) : '',
     email: row.email ? String(row.email) : null,
     status: String(row.status) as AccountStatus,
     invitedByUserId: row.invited_by_user_id ? String(row.invited_by_user_id) : null,
@@ -140,6 +140,13 @@ async function ensureUserProvisioned(
        ON CONFLICT (user_id, provider) DO NOTHING`,
       [`oauth_${userId}_${provider}`, userId, provider]
     );
+  }
+}
+
+async function ensureUserWorkspace(client: PoolClientLike, userId: string): Promise<void> {
+  for (const provider of INTEGRATION_PROVIDERS) {
+    await client.query("INSERT INTO integration_preferences (id,user_id,provider,selected,updated_at) VALUES ($1,$2,$3::integration_provider,FALSE,NOW()) ON CONFLICT (user_id,provider) DO NOTHING", ['pref_'+userId+'_'+provider,userId,provider]);
+    await client.query("INSERT INTO oauth_connections (id,user_id,provider,status,scopes,connected_at,updated_at) VALUES ($1,$2,$3::integration_provider,'not_connected',NULL,NULL,NOW()) ON CONFLICT (user_id,provider) DO NOTHING", ['oauth_'+userId+'_'+provider,userId,provider]);
   }
 }
 
@@ -226,6 +233,32 @@ export async function executePgOperation(
   env: NodeJS.ProcessEnv = process.env
 ): Promise<unknown> {
   switch (operation) {
+    case 'auth.register': {
+      const name = assertNonEmptyString(payload.name, 'name', 80);
+      const email = assertNonEmptyString(payload.email, 'email', 160).toLowerCase();
+      const passwordHash = assertNonEmptyString(payload.passwordHash, 'passwordHash', 256);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new PgRepositoryError('Enter a valid email address.', 400, 'VALIDATION_ERROR');
+      return withPgTransaction(pool, async (client) => {
+        const exists = await client.query('SELECT user_id FROM user_credentials WHERE LOWER(email) = $1', [email]);
+        if ((exists.rowCount ?? 0) > 0) throw new PgRepositoryError('An account with this email already exists.', 409, 'EMAIL_IN_USE');
+        const userId = 'usr_' + crypto.randomUUID();
+        await client.query("INSERT INTO users (id, full_name, country_code, country_name, phone_e164, email, status, created_at, activated_at, updated_at) VALUES ($1,$2,NULL,NULL,NULL,$3,'activated',NOW(),NOW(),NOW())", [userId, name, email]);
+        await client.query('INSERT INTO user_credentials (user_id, email, password_hash) VALUES ($1,$2,$3)', [userId, email, passwordHash]);
+        await ensureUserWorkspace(client, userId);
+        const row = await client.query('SELECT id,full_name,country_code,country_name,phone_e164,email,status::text AS status,invited_by_user_id,created_at,activated_at,updated_at FROM users WHERE id=$1',[userId]);
+        return { user: mapUserRow(row.rows[0]) };
+      });
+    }
+    case 'auth.loginWithPassword': {
+      const email = assertNonEmptyString(payload.email, 'email', 160).toLowerCase();
+      const password = typeof payload.password === 'string' ? payload.password : '';
+      const res = await pool.query("SELECT u.id,u.full_name,u.country_code,u.country_name,u.phone_e164,u.email,u.status::text AS status,u.invited_by_user_id,u.created_at,u.activated_at,u.updated_at,c.password_hash FROM users u JOIN user_credentials c ON c.user_id=u.id WHERE LOWER(c.email)=$1", [email]);
+      const row = (res.rowCount ?? 0) > 0 ? res.rows[0] : null;
+      if (!row || !verifyPassword(password, String(row.password_hash))) throw new PgRepositoryError('Invalid email or password.', 401, 'INVALID_CREDENTIALS');
+      if (row.status === 'suspended') throw new PgRepositoryError('This account has been suspended.', 403, 'ACCOUNT_SUSPENDED');
+      return { user: mapUserRow(row) };
+    }
+
     case 'health': {
       const res = await pool.query<{ server_time: Date | string }>('SELECT NOW() AS server_time');
       return {
@@ -1104,6 +1137,61 @@ export async function executePgOperation(
         );
         return { user: mapUserRow(updatedRes.rows[0]) };
       });
+    }
+
+    case 'admin.integrations.list': {
+      const result = await pool.query<{
+        provider: string; display_name: string; description: string;
+        category: string; enabled: boolean; scopes: string[] | null;
+        updated_at: string | Date;
+      }>(
+        `SELECT provider, display_name, description, category, enabled, scopes, updated_at
+         FROM integration_catalog ORDER BY category, display_name`
+      );
+      return {
+        integrations: result.rows.map((row) => ({
+          provider: String(row.provider),
+          displayName: String(row.display_name),
+          description: String(row.description),
+          category: String(row.category),
+          enabled: Boolean(row.enabled),
+          scopes: Array.isArray(row.scopes) ? row.scopes : [],
+          updatedAt: toIso(row.updated_at),
+        })),
+      };
+    }
+
+    case 'admin.integrations.update': {
+      const provider = assertProvider(payload.provider);
+      if (typeof payload.enabled !== 'boolean') {
+        throw new PgRepositoryError('enabled must be a boolean.', 400, 'VALIDATION_ERROR');
+      }
+      const result = await pool.query<{
+        provider: string; display_name: string; description: string;
+        category: string; enabled: boolean; scopes: string[] | null;
+        updated_at: string | Date;
+      }>(
+        `UPDATE integration_catalog
+         SET enabled = $2, updated_at = NOW()
+         WHERE provider = $1
+         RETURNING provider, display_name, description, category, enabled, scopes, updated_at`,
+        [provider, payload.enabled]
+      );
+      if ((result.rowCount ?? 0) === 0) {
+        throw new PgRepositoryError('Integration provider not found.', 404, 'INTEGRATION_NOT_FOUND');
+      }
+      const row = result.rows[0];
+      return {
+        integration: {
+          provider: String(row.provider),
+          displayName: String(row.display_name),
+          description: String(row.description),
+          category: String(row.category),
+          enabled: Boolean(row.enabled),
+          scopes: Array.isArray(row.scopes) ? row.scopes : [],
+          updatedAt: toIso(row.updated_at),
+        },
+      };
     }
 
     default:

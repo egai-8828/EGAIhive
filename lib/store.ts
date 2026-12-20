@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import { getPgPool, getSessionSecret, PoolLike } from './db';
 import {
   LambdaClientError,
@@ -10,19 +9,10 @@ import {
   AccountStatus,
   INTEGRATION_PROVIDERS,
   IntegrationProvider,
-  OTP_EXPIRY_MS,
-  OTP_MAX_ATTEMPTS,
-  constantTimeEqualString,
-  evaluateLoginAccountStatus,
-  generateOtpCode,
-  hashOtpCode,
-  normalizePhoneNumber,
+  hashPassword,
   signSessionToken,
-  validateReservationInput,
-  verifyOtpCodeHash,
   verifySessionToken,
 } from './domain';
-import { dispatchWhatsAppOtp } from './whatsapp';
 
 export class StoreError extends Error {
   status: number;
@@ -126,311 +116,24 @@ export async function checkDatabaseHealth(options?: StoreBackendOptions) {
   }>('health', {}, 'app', options);
 }
 
-export async function requestOtpChallenge(
-  params: {
-    purpose: 'reservation' | 'login' | 'invite';
-    countryIso: string;
-    phoneNumber: string;
-    fullName?: string;
-    email?: string;
-    inviteCode?: string;
-  },
-  options?: StoreBackendOptions
-) {
-  const phone = normalizePhoneNumber(params.countryIso, params.phoneNumber);
-  if (!phone.valid) {
-    throw new StoreError(phone.error || 'Invalid phone number.', 400, 'INVALID_PHONE');
-  }
-
-  if (params.purpose === 'reservation') {
-    const validated = validateReservationInput({
-      fullName: params.fullName ?? '',
-      countryIso: params.countryIso,
-      phoneNumber: params.phoneNumber,
-      email: params.email,
-    });
-    if (!validated.valid) {
-      const firstErr =
-        Object.values(validated.errors)[0] || 'Invalid reservation details.';
-      throw new StoreError(firstErr, 400, 'VALIDATION_ERROR');
-    }
-  }
-
-  if (params.purpose === 'invite') {
-    const validated = validateReservationInput({
-      fullName: params.fullName ?? '',
-      countryIso: params.countryIso,
-      phoneNumber: params.phoneNumber,
-    });
-    if (!validated.valid) {
-      const firstErr =
-        Object.values(validated.errors)[0] || 'Invalid registration details.';
-      throw new StoreError(firstErr, 400, 'VALIDATION_ERROR');
-    }
-  }
-
-  const otpCode = generateOtpCode();
-  const salt = crypto.randomBytes(16).toString('hex');
-  const codeHash = hashOtpCode(otpCode, salt, getSessionSecret());
-
-  const challenge = await dispatchDbOperation<{
-    challengeId: string;
-    phoneE164: string;
-    expiresInSeconds: number;
-  }>(
-    'otp.createChallenge',
-    {
-      purpose: params.purpose,
-      phoneE164: phone.e164,
-      codeHash,
-      salt,
-      inviteCode: params.inviteCode?.trim().toUpperCase() || undefined,
-    },
-    'app',
-    options
-  );
-
-  const dispatch = await dispatchWhatsAppOtp(phone.e164, otpCode);
-  return {
-    challengeId: challenge.challengeId,
-    phoneE164: challenge.phoneE164,
-    expiresInSeconds: challenge.expiresInSeconds || Math.floor(OTP_EXPIRY_MS / 1000),
-    deliveryMode: dispatch.deliveryMode,
-    demoOtp: dispatch.demoOtp,
-    notice: dispatch.notice,
-  };
+export async function registerUserAccount(params: { name: string; email: string; password: string }, options?: StoreBackendOptions) {
+  const name = params.name.trim().replace(/\s+/g, ' ');
+  const email = params.email.trim().toLowerCase();
+  const password = params.password || '';
+  if (name.length < 2 || name.length > 80) throw new StoreError('Name must be between 2 and 80 characters.', 400, 'VALIDATION_ERROR');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 160) throw new StoreError('Enter a valid email address.', 400, 'VALIDATION_ERROR');
+  if (password.length < 8 || password.length > 128) throw new StoreError('Password must be between 8 and 128 characters.', 400, 'VALIDATION_ERROR');
+  const { user } = await dispatchDbOperation<{ user: UserRecord }>('auth.register', { name, email, passwordHash: hashPassword(password) }, 'app', options);
+  const token = signSessionToken({ sub: user.id, role: 'user' }, getSessionSecret());
+  return { token, user };
 }
 
-async function verifyOtpBeforeCommit(
-  challengeId: string,
-  phoneE164: string,
-  purpose: 'reservation' | 'login' | 'invite',
-  otpCode: string,
-  options?: StoreBackendOptions
-): Promise<void> {
-  const challenge = await dispatchDbOperation<{
-    id: string;
-    codeHash: string;
-    salt: string;
-    attempts: number;
-  }>(
-    'otp.getChallenge',
-    { challengeId, phoneE164, purpose },
-    'app',
-    options
-  );
-
-  const isValid = verifyOtpCodeHash(
-    otpCode.trim(),
-    challenge.salt,
-    challenge.codeHash,
-    getSessionSecret()
-  );
-
-  if (!isValid) {
-    const inc = await dispatchDbOperation<{ attempts: number; remaining: number }>(
-      'otp.incrementAttempts',
-      { challengeId },
-      'app',
-      options
-    );
-    const remaining =
-      typeof inc.remaining === 'number'
-        ? inc.remaining
-        : Math.max(0, OTP_MAX_ATTEMPTS - (challenge.attempts + 1));
-
-    throw new StoreError(
-      `Invalid 6-digit verification code. ${remaining} attempts remaining.`,
-      400,
-      'OTP_INVALID'
-    );
-  }
-}
-
-export async function completeReservationVerification(
-  params: {
-    challengeId: string;
-    otpCode: string;
-    fullName: string;
-    countryIso: string;
-    phoneNumber: string;
-    email?: string;
-  },
-  options?: StoreBackendOptions
-) {
-  const validated = validateReservationInput({
-    fullName: params.fullName,
-    countryIso: params.countryIso,
-    phoneNumber: params.phoneNumber,
-    email: params.email,
-  });
-  if (!validated.valid) {
-    const firstErr =
-      Object.values(validated.errors)[0] || 'Invalid reservation details.';
-    throw new StoreError(firstErr, 400, 'VALIDATION_ERROR');
-  }
-
-  await verifyOtpBeforeCommit(
-    params.challengeId,
-    validated.phone.e164,
-    'reservation',
-    params.otpCode,
-    options
-  );
-
-  return dispatchDbOperation<{
-    status: 'verified_reservation';
-    fullName: string;
-    phoneE164: string;
-    verifiedAt: string;
-  }>(
-    'reservations.complete',
-    {
-      challengeId: params.challengeId,
-      fullName: validated.fullName,
-      dialCode: validated.phone.dialCode,
-      countryName: validated.phone.countryName,
-      phoneE164: validated.phone.e164,
-      email: validated.email,
-    },
-    'app',
-    options
-  );
-}
-
-export async function completeLoginVerification(
-  params: {
-    challengeId: string;
-    otpCode: string;
-    countryIso: string;
-    phoneNumber: string;
-  },
-  options?: StoreBackendOptions
-) {
-  const phone = normalizePhoneNumber(params.countryIso, params.phoneNumber);
-  if (!phone.valid) {
-    throw new StoreError(phone.error || 'Invalid phone number.', 400, 'INVALID_PHONE');
-  }
-
-  await verifyOtpBeforeCommit(
-    params.challengeId,
-    phone.e164,
-    'login',
-    params.otpCode,
-    options
-  );
-
-  const { user } = await dispatchDbOperation<{ user: UserRecord }>(
-    'auth.completeLogin',
-    {
-      challengeId: params.challengeId,
-      phoneE164: phone.e164,
-    },
-    'app',
-    options
-  );
-
-  const evaluation = evaluateLoginAccountStatus(user.status);
-
-  if (evaluation.outcome === 'allow_portal') {
-    const token = signSessionToken(
-      { sub: user.id, role: 'user' },
-      getSessionSecret()
-    );
-    return {
-      outcome: 'activated' as const,
-      token,
-      user,
-      message: evaluation.defaultMessage,
-    };
-  }
-
-  if (evaluation.outcome === 'suspended') {
-    return {
-      outcome: 'suspended' as const,
-      status: user.status,
-      message: evaluation.defaultMessage,
-    };
-  }
-
-  return {
-    outcome: 'not_activated' as const,
-    status: user.status,
-    message: evaluation.defaultMessage,
-  };
-}
-
-export async function getPublicInvitationDetails(
-  code: string,
-  options?: StoreBackendOptions
-) {
-  const normalized = code.trim().toUpperCase();
-  if (!normalized) return null;
-  const res = await dispatchDbOperation<{
-    invitation: {
-      code: string;
-      ownerName: string;
-      usedCount: number;
-      maxUses: number;
-      remaining: number;
-      isExhausted: boolean;
-      status: 'active' | 'exhausted';
-    } | null;
-  }>('invitations.getPublic', { code: normalized }, 'app', options);
-
-  return res.invitation;
-}
-
-export async function redeemInvitationWithOtp(
-  params: {
-    inviteCode: string;
-    challengeId: string;
-    otpCode: string;
-    fullName: string;
-    countryIso: string;
-    phoneNumber: string;
-  },
-  options?: StoreBackendOptions
-) {
-  const validated = validateReservationInput({
-    fullName: params.fullName,
-    countryIso: params.countryIso,
-    phoneNumber: params.phoneNumber,
-  });
-  if (!validated.valid) {
-    const firstErr =
-      Object.values(validated.errors)[0] || 'Invalid registration details.';
-    throw new StoreError(firstErr, 400, 'VALIDATION_ERROR');
-  }
-
-  const normalizedCode = params.inviteCode.trim().toUpperCase();
-  await verifyOtpBeforeCommit(
-    params.challengeId,
-    validated.phone.e164,
-    'invite',
-    params.otpCode,
-    options
-  );
-
-  const { user } = await dispatchDbOperation<{ user: UserRecord }>(
-    'invitations.redeem',
-    {
-      inviteCode: normalizedCode,
-      challengeId: params.challengeId,
-      fullName: validated.fullName,
-      dialCode: validated.phone.dialCode,
-      countryName: validated.phone.countryName,
-      phoneE164: validated.phone.e164,
-    },
-    'app',
-    options
-  );
-
-  const token = signSessionToken(
-    { sub: user.id, role: 'user' },
-    getSessionSecret()
-  );
-
+export async function loginUserAccount(params: { email: string; password: string }, options?: StoreBackendOptions) {
+  const email = params.email.trim().toLowerCase();
+  const password = params.password || '';
+  if (!email || !password || email.length > 160 || password.length > 128) throw new StoreError('Invalid email or password.', 401, 'INVALID_CREDENTIALS');
+  const { user } = await dispatchDbOperation<{ user: UserRecord }>('auth.loginWithPassword', { email, password }, 'app', options);
+  const token = signSessionToken({ sub: user.id, role: 'user' }, getSessionSecret());
   return { token, user };
 }
 
@@ -599,6 +302,41 @@ export async function loginAdminAccount(
     getSessionSecret()
   );
   return { token, admin: res.admin };
+}
+
+export async function getAdminIntegrationCatalog(options?: StoreBackendOptions) {
+  return dispatchDbOperation<{
+    integrations: Array<{
+      provider: IntegrationProvider;
+      displayName: string;
+      description: string;
+      category: string;
+      enabled: boolean;
+      scopes: string[];
+      updatedAt: string | null;
+    }>;
+  }>('admin.integrations.list', {}, 'admin', options);
+}
+
+export async function adminSetIntegrationEnabled(
+  provider: IntegrationProvider,
+  enabled: boolean,
+  options?: StoreBackendOptions
+) {
+  if (!INTEGRATION_PROVIDERS.includes(provider)) {
+    throw new StoreError('Unsupported integration provider.', 400, 'INVALID_PROVIDER');
+  }
+  return dispatchDbOperation<{
+    integration: {
+      provider: IntegrationProvider;
+      displayName: string;
+      description: string;
+      category: string;
+      enabled: boolean;
+      scopes: string[];
+      updatedAt: string | null;
+    };
+  }>('admin.integrations.update', { provider, enabled }, 'admin', options);
 }
 
 export function requireAdminSession(authHeader: string | null): { adminId: string } {

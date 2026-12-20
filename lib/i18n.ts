@@ -59,7 +59,7 @@ export const INTEGRATIONS_META = [
 
 export const TRANSLATIONS = {
   en: {
-    brand: 'EGAI Hive',
+    brand: 'EGEI',
     nav: {
       home: 'Home',
       about: 'About',
@@ -71,23 +71,23 @@ export const TRANSLATIONS = {
       switchLang: 'العربية',
     },
     hero: {
-      headline: 'Your AI. Your Data. Your Choice.',
+      headline: 'Egypt + AI. Building useful intelligence.',
       description: 'One intelligent assistant. Your connected tools. Your control.',
       supporting:
-        'Join the next generation of personal AI. Reserve your early access and be among the first to experience EGAI Hive.',
+        'Join the next generation of personal AI. Reserve your early access and be among the first to experience EGEI.',
       primaryCta: 'Reserve Early Access',
       secondaryCta: 'Already Activated? Login',
       captionLabel: 'Early Access Portal',
       captionDetail: 'Staged rollouts · WhatsApp verified · Zero hidden data sharing',
     },
     whatIs: {
-      kicker: 'About EGAI Hive',
+      kicker: 'About EGEI',
       title: 'A personal AI workspace built around explicit ownership.',
-      lead: 'EGAI Hive is being designed as a unified assistant layer that connects only to the tools you authorize, runs on your terms, and keeps every permission reversible.',
+      lead: 'EGEI is being designed as a unified assistant layer that connects only to the tools you authorize, runs on your terms, and keeps every permission reversible.',
       pillars: [
         {
           num: '01.',
-          title: 'What is EGAI Hive?',
+          title: 'What is EGEI?',
           body: 'A single, calm assistant environment planned to coordinate email, calendars, documents, and team channels without forcing you to surrender ownership of your records.',
         },
         {
@@ -98,7 +98,7 @@ export const TRANSLATIONS = {
         {
           num: '03.',
           title: 'User-Controlled Integrations',
-          body: 'You decide which services EGAI Hive will integrate with—and you will connect them later through official OAuth 2.0 consent flows that can be revoked at any time.',
+          body: 'You decide which services EGEI will integrate with—and you will connect them later through official OAuth 2.0 consent flows that can be revoked at any time.',
         },
         {
           num: '04.',
@@ -138,7 +138,7 @@ export const TRANSLATIONS = {
       demoCodeLabel: 'Preview Verification Code:',
       confirmedTitle: 'Reservation Verified & Registered',
       confirmedBody:
-        'Your WhatsApp number has been verified and your early-access reservation is saved. Please note that reserving does not automatically activate your account—activations are granted in stages by the EGAI Hive team or through a member invitation link.',
+        'Your WhatsApp number has been verified and your early-access reservation is saved. Please note that reserving does not automatically activate your account—activations are granted in stages by the EGEI team or through a member invitation link.',
       confirmedCheckStatus: 'Check Status on Login Page',
       confirmedAnother: 'Done',
     },
@@ -147,7 +147,7 @@ export const TRANSLATIONS = {
       title: 'Clear expectations for early access.',
       items: [
         {
-          q: 'Does reserving early access activate my EGAI Hive account immediately?',
+          q: 'Does reserving early access activate my EGEI account immediately?',
           a: 'No. Reserving verifies your WhatsApp number and records your place on the verified early-access list. Accounts are activated by administrators in batches, or immediately if you register through an active 3-use member invitation link.',
         },
         {
@@ -156,7 +156,7 @@ export const TRANSLATIONS = {
         },
         {
           q: 'Are my Google or Microsoft accounts connected during early access?',
-          a: 'No. In this portal phase, you only select your preferred future integrations. Official OAuth 2.0 connection flows will only launch once your full EGAI Hive workspace opens.',
+          a: 'No. In this portal phase, you only select your preferred future integrations. Official OAuth 2.0 connection flows will only launch once your full EGEI workspace opens.',
         },
         {
           q: 'How does the 3-person invitation program work?',
@@ -179,10 +179,10 @@ export const TRANSLATIONS = {
       privacy: 'Privacy Policy',
       contact: 'Contact',
       admin: 'Admin Portal',
-      copyright: '© 2026 EGAI Hive. Early Access Portal.',
+      copyright: '© 2026 EGEI. Early Access Portal.',
     },
     loginPage: {
-      title: 'Sign in to EGAI Hive',
+      title: 'Sign in to EGEI',
       subtitle: 'Enter your registered country and WhatsApp number to receive a 6-digit verification code.',
       sendOtp: 'Send Login Code',
       sendingOtp: 'Sending...',
@@ -199,14 +199,14 @@ export const TRANSLATIONS = {
       tryAnother: 'Use a Different Number',
     },
     portal: {
-      welcomeTitle: 'Welcome to EGAI Hive',
+      welcomeTitle: 'Welcome to EGEI',
       welcomeSubtitle: 'Manage your future integration preferences and your personal 3-person invitation link.',
       sessionRequiredTitle: 'Sign in required',
-      sessionRequiredBody: 'Verify your activated WhatsApp number on the login page to access your EGAI Hive portal.',
+      sessionRequiredBody: 'Verify your activated WhatsApp number on the login page to access your EGEI portal.',
       goToLogin: 'Go to Login',
       integrationsTitle: 'Integration Preferences',
       integrationsSubtitle:
-        'Select which services you want EGAI Hive to connect to when full workspace access opens. OAuth 2.0 connections are not active in this early-access portal yet.',
+        'Select which services you want EGEI to connect to when full workspace access opens. OAuth 2.0 connections are not active in this early-access portal yet.',
       selectBtn: 'Select Preference',
       selectedBtn: 'Preference Saved',
       savingBtn: 'Updating...',
@@ -227,10 +227,10 @@ export const TRANSLATIONS = {
       noRedemptionsYet: 'No invitations have been redeemed yet.',
     },
     invitePage: {
-      invitedBanner: 'Direct Invitation to EGAI Hive',
+      invitedBanner: 'Direct Invitation to EGEI',
       invitedByPrefix: 'Invited by',
       subtitle:
-        'You have been invited to bypass the early-access waitlist. Verify your WhatsApp number below to activate your EGAI Hive account immediately.',
+        'You have been invited to bypass the early-access waitlist. Verify your WhatsApp number below to activate your EGEI account immediately.',
       slotsRemaining: 'Remaining slots on this link',
       exhaustedTitle: 'Invitation Link Fully Used',
       exhaustedBody:
@@ -243,7 +243,7 @@ export const TRANSLATIONS = {
       verifyingBtn: 'Activating...',
     },
     admin: {
-      title: 'EGAI Hive Admin Console',
+      title: 'EGEI Admin Console',
       subtitle: 'Protected administration area for managing early-access activations and 3-slot invitations.',
       setupTitle: 'First-Run Admin Setup',
       setupSubtitle: 'Claim the administrator account by setting an email and strong password (min. 8 characters).',
@@ -285,7 +285,7 @@ export const TRANSLATIONS = {
     },
   },
   ar: {
-    brand: 'EGAI Hive',
+    brand: 'EGEI',
     nav: {
       home: 'الرئيسية',
       about: 'حول المنصة',
@@ -297,23 +297,23 @@ export const TRANSLATIONS = {
       switchLang: 'English',
     },
     hero: {
-      headline: 'ذكاؤك. بياناتك. اختيارك.',
+      headline: 'مصر + الذكاء الاصطناعي. نبني ذكاءً مفيدًا.',
       description: 'مساعد ذكي واحد. أدواتك المتصلة. تحكمك الكامل.',
       supporting:
-        'انضم إلى الجيل القادم من الذكاء الاصطناعي الشخصي. احجز وصولك المبكر وكن من أوائل من يختبرون EGAI Hive.',
+        'انضم إلى الجيل القادم من الذكاء الاصطناعي الشخصي. احجز وصولك المبكر وكن من أوائل من يختبرون EGEI.',
       primaryCta: 'احجز الوصول المبكر',
       secondaryCta: 'حسابك مفعّل بالفعل؟ سجل الدخول',
       captionLabel: 'بوابة الوصول المبكر',
       captionDetail: 'تفعيل مرحلي · تحقق عبر واتساب · دون مشاركة بيانات خفية',
     },
     whatIs: {
-      kicker: 'حول EGAI Hive',
+      kicker: 'حول EGEI',
       title: 'مساحة عمل ذكاء اصطناعي شخصية مبنية على الملكية الصريحة.',
-      lead: 'يُصمَّم EGAI Hive ليكون طبقة مساعدة موحدة تتصل فقط بالأدوات التي تأذن لها، وتعمل وفق شروطك، وتبقي كل صلاحية قابلة للإلغاء.',
+      lead: 'يُصمَّم EGEI ليكون طبقة مساعدة موحدة تتصل فقط بالأدوات التي تأذن لها، وتعمل وفق شروطك، وتبقي كل صلاحية قابلة للإلغاء.',
       pillars: [
         {
           num: '01.',
-          title: 'ما هو EGAI Hive؟',
+          title: 'ما هو EGEI؟',
           body: 'بيئة مساعد واحد هادئة تهدف إلى تنسيق البريد والتقويم والمستندات وقنوات الفريق دون إجبارك على التخلي عن ملكية سجلاتك.',
         },
         {
@@ -324,7 +324,7 @@ export const TRANSLATIONS = {
         {
           num: '03.',
           title: 'تكاملات يتحكم بها المستخدم',
-          body: 'أنت تقرر الخدمات التي سيتكامل معها EGAI Hive — وستربطها لاحقاً عبر تدفقات OAuth 2.0 الرسمية القابلة للإلغاء في أي وقت.',
+          body: 'أنت تقرر الخدمات التي سيتكامل معها EGEI — وستربطها لاحقاً عبر تدفقات OAuth 2.0 الرسمية القابلة للإلغاء في أي وقت.',
         },
         {
           num: '04.',
@@ -364,7 +364,7 @@ export const TRANSLATIONS = {
       demoCodeLabel: 'رمز التحقق التجريبي:',
       confirmedTitle: 'تم توثيق وحفظ الحجز',
       confirmedBody:
-        'تم التحقق من رقم واتساب الخاص بك وحفظ حجز الوصول المبكر. يُرجى ملاحظة أن الحجز لا يفعّل الحساب تلقائياً — يتم منح التفعيل على مراحل من قبل فريق EGAI Hive أو عبر رابط دعوة.',
+        'تم التحقق من رقم واتساب الخاص بك وحفظ حجز الوصول المبكر. يُرجى ملاحظة أن الحجز لا يفعّل الحساب تلقائياً — يتم منح التفعيل على مراحل من قبل فريق EGEI أو عبر رابط دعوة.',
       confirmedCheckStatus: 'تحقق من الحالة في صفحة الدخول',
       confirmedAnother: 'تم',
     },
@@ -405,10 +405,10 @@ export const TRANSLATIONS = {
       privacy: 'سياسة الخصوصية',
       contact: 'تواصل معنا',
       admin: 'بوابة الإدارة',
-      copyright: '© 2026 EGAI Hive. بوابة الوصول المبكر.',
+      copyright: '© 2026 EGEI. بوابة الوصول المبكر.',
     },
     loginPage: {
-      title: 'تسجيل الدخول إلى EGAI Hive',
+      title: 'تسجيل الدخول إلى EGEI',
       subtitle: 'أدخل الدولة ورقم واتساب المسجل لاستلام رمز تحقق مكوّن من 6 أرقام.',
       sendOtp: 'إرسال رمز الدخول',
       sendingOtp: 'جاري الإرسال...',
@@ -425,14 +425,14 @@ export const TRANSLATIONS = {
       tryAnother: 'استخدام رقم آخر',
     },
     portal: {
-      welcomeTitle: 'مرحباً بك في EGAI Hive',
+      welcomeTitle: 'مرحباً بك في EGEI',
       welcomeSubtitle: 'أدِر تفضيلات التكامل المستقبلية ورابط الدعوة الشخصي المخصص لـ 3 أشخاص.',
       sessionRequiredTitle: 'يتطلب تسجيل الدخول',
-      sessionRequiredBody: 'تحقق من رقم واتساب المفعّل في صفحة الدخول للوصول إلى بوابة EGAI Hive.',
+      sessionRequiredBody: 'تحقق من رقم واتساب المفعّل في صفحة الدخول للوصول إلى بوابة EGEI.',
       goToLogin: 'الانتقال لتسجيل الدخول',
       integrationsTitle: 'تفضيلات التكامل',
       integrationsSubtitle:
-        'اختر الخدمات التي ترغب في ربط EGAI Hive بها عند افتتاح المنصة الكاملة. ربط OAuth 2.0 الفعلي غير مفعّل في بوابة الوصول المبكر بعد.',
+        'اختر الخدمات التي ترغب في ربط EGEI بها عند افتتاح المنصة الكاملة. ربط OAuth 2.0 الفعلي غير مفعّل في بوابة الوصول المبكر بعد.',
       selectBtn: 'تحديد التفضيل',
       selectedBtn: 'تم حفظ التفضيل',
       savingBtn: 'جاري التحديث...',
@@ -453,10 +453,10 @@ export const TRANSLATIONS = {
       noRedemptionsYet: 'لم يتم استخدام أي دعوة بعد.',
     },
     invitePage: {
-      invitedBanner: 'دعوة مباشرة إلى EGAI Hive',
+      invitedBanner: 'دعوة مباشرة إلى EGEI',
       invitedByPrefix: 'بدعوة من',
       subtitle:
-        'لقد تمت دعوتك لتجاوز قائمة الانتظار. تحقق من رقم واتساب أدناه لتفعيل حسابك في EGAI Hive فوراً.',
+        'لقد تمت دعوتك لتجاوز قائمة الانتظار. تحقق من رقم واتساب أدناه لتفعيل حسابك في EGEI فوراً.',
       slotsRemaining: 'المقاعد المتبقية في هذا الرابط',
       exhaustedTitle: 'رابط الدعوة مكتمل الاستخدام',
       exhaustedBody:
@@ -469,7 +469,7 @@ export const TRANSLATIONS = {
       verifyingBtn: 'جاري التفعيل...',
     },
     admin: {
-      title: 'لوحة تحكم EGAI Hive',
+      title: 'لوحة تحكم EGEI',
       subtitle: 'منطقة إدارة محمية لإدارة تفعيلات الوصول المبكر وروابط الدعوة ذات المقاعد الثلاثة.',
       setupTitle: 'إعداد المسؤول الأولي',
       setupSubtitle: 'قم بتعيين البريد الإلكتروني وكلمة مرور قوية لحساب المسؤول (8 أحرف على الأقل).',
