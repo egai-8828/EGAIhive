@@ -24,5 +24,5 @@ VALUES
   ('microsoft_outlook', 'Microsoft Outlook', 'Work with mail and calendar through Microsoft Graph.', 'Microsoft', FALSE, ARRAY['Mail.Read']),
   ('slack', 'Slack', 'Search messages and interact with approved Slack workspaces.', 'Productivity', FALSE, ARRAY['search:read']),
   ('notion', 'Notion', 'Search and read pages shared with the integration.', 'Productivity', FALSE, ARRAY['read_content']),
-  ('github', 'GitHub', 'Inspect repositories, issues, pull requests and permitted code actions.', 'Developer tools', FALSE, ARRAY['repo:read'])
+  ('github', 'GitHub', 'Inspect repositories, issues, pull requests and permitted code actions.', 'Developer tools', FALSE, ARRAY['public_repo'])
 ON CONFLICT (provider) DO NOTHING;
