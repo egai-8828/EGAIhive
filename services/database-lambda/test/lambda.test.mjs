@@ -410,4 +410,9 @@ test('account settings, password changes and conversations are scoped to the aut
 
   await call('conversations.clear', { userId });
   assert.equal((await call('conversations.list', { userId })).data.conversations.length, 0);
+
+  const deleted = await call('account.delete', { userId: otherId, password });
+  assert.equal(deleted.status, 200);
+  const deletedSettings = await call('account.getSettings', { userId: otherId });
+  assert.equal(deletedSettings.status, 404);
 });
