@@ -28,7 +28,9 @@ function createMemPool() {
       '$1'
     )
     .replace(/END\s*\$\$;/gi, '');
-  // pg-mem cannot model PostgreSQL's UNIQUE semantics for multiple NULL phone values.\n  sql = sql.replace('phone_e164 TEXT NOT NULL UNIQUE', 'phone_e164 TEXT');\n  // Migration 003 adds this enum value in production; include it in the pg-mem base schema.
+  // pg-mem cannot model PostgreSQL's UNIQUE semantics for multiple NULL phone values.
+  sql = sql.replace('phone_e164 TEXT NOT NULL UNIQUE', 'phone_e164 TEXT');
+  // Migration 003 adds this enum value in production; include it in the pg-mem base schema.
   sql = sql.replace(/'notion'\s*\n\s*\);/, "'notion',\n      'github'\n    );");
   mem.public.none(sql);
   for (const migrationPath of MIGRATION_PATHS.slice(1)) mem.public.none(fs.readFileSync(migrationPath, 'utf8'));
