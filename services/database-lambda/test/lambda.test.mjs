@@ -29,7 +29,7 @@ function createMemPool() {
     )
     .replace(/END\s*\$\$;/gi, '');
   // Migration 003 adds this enum value in production; include it in the pg-mem base schema.
-  sql = sql.replace(/'notion'\s*\n\s*\);/, "'notion',\\n      'github'\\n    );");
+  sql = sql.replace(/'notion'\s*\n\s*\);/, "'notion',\n      'github'\n    );");
   mem.public.none(sql);
   for (const migrationPath of MIGRATION_PATHS.slice(1)) mem.public.none(fs.readFileSync(migrationPath, 'utf8'));
   const { Pool } = mem.adapters.createPg();
