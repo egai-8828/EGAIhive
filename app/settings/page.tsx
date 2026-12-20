@@ -48,6 +48,7 @@ export default function SettingsPage() {
         if (!live) return;
         setProfileName(data.profile.fullName || '');
         setPrefs(p => ({ ...p, ...(data.preferences || {}), username: data.profile.username || '' }));
+        if (data.preferences?.theme) setDark(data.preferences.theme !== 'light');
         localStorage.setItem(PREFS_KEY, JSON.stringify({ ...data.preferences, username: data.profile.username || '' }));
       })
       .catch(() => {
@@ -103,25 +104,34 @@ export default function SettingsPage() {
     setUserSession(null, null);
     router.push('/');
   };
-  const exportData = () => {
-    const payload = {
-      exportedAt: new Date().toISOString(),
-      account: userProfile,
-      preferences: prefs,
-      conversations: JSON.parse(localStorage.getItem(CHAT_KEY) || '[]'),
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = 'egei-account-export.json';
-    anchor.click();
-    URL.revokeObjectURL(url);
+  const exportData = async () => {
+    try {
+      const response = await fetch('/api/account/export', { headers: { Authorization: 'Bearer ' + userToken } });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Unable to export data');
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'egei-account-export.json';
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to export data');
+    }
   };
-  const clearChats = () => {
-    if (!window.confirm(ar ? 'هل تريد حذف سجل المحادثات المحفوظ محليًا؟' : 'Delete locally saved chat history?')) return;
-    localStorage.removeItem(CHAT_KEY);
-    window.dispatchEvent(new CustomEvent('egei-chat-history-cleared'));
+  const clearChats = async () => {
+    if (!window.confirm(ar ? 'هل تريد حذف سجل المحادثات من حسابك وكل أجهزتك؟' : 'Delete all conversations from your account and all devices?')) return;
+    try {
+      const response = await fetch('/api/conversations', { method: 'DELETE', headers: { Authorization: 'Bearer ' + userToken } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to clear chat history');
+      localStorage.removeItem(CHAT_KEY);
+      window.dispatchEvent(new CustomEvent('egei-chat-history-cleared'));
+      window.alert(ar ? 'تم حذف سجل المحادثات من الحساب.' : 'Conversation history was deleted from your account.');
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to clear chat history');
+    }
   };
 
   const nav: { id: Section; label: string; icon: React.ReactNode }[] = [
@@ -169,7 +179,7 @@ export default function SettingsPage() {
               <label className={labelClass + ' mt-5'}>{ar ? 'ماذا يجب أن يعرف عنك؟' : 'What should Electron know about you?'}<textarea className={inputClass + ' min-h-28'} value={prefs.know} onChange={e => update('know',e.target.value)} placeholder={ar ? 'السياق الذي تريد استخدامه في المحادثات...' : 'Context you want it to consider...'}/></label>
               <label className={labelClass + ' mt-4'}>{ar ? 'كيف تريد أن يرد؟' : 'How should Electron respond?'}<textarea className={inputClass + ' min-h-28'} value={prefs.response} onChange={e => update('response',e.target.value)} placeholder={ar ? 'اللغة، النبرة، مستوى التفصيل...' : 'Tone, language, level of detail...'}/></label>
             </section>
-            <p className="text-xs text-amber-200/70">{ar ? 'حاليًا تُحفظ هذه التفضيلات على هذا المتصفح فقط، ولم يتم ربطها بعد بخدمة النموذج أو قاعدة بيانات الحساب.' : 'For now, these preferences are stored in this browser only; account sync and model-side application are not connected yet.'}</p>
+            <p className="text-xs text-amber-200/70">{ar ? 'يتم حفظ التفضيلات في حسابك. وسيطبق Electron التعليمات المخصصة عند ربط النموذج.' : 'Preferences are saved to your account. Electron will apply custom instructions when model inference is connected.'}</p>
           </div>}
 
           {section === 'apps' && <div className="space-y-4">
@@ -180,8 +190,8 @@ export default function SettingsPage() {
           </div>}
 
           {section === 'data' && <div className="space-y-4">
-            <section className="rounded-2xl border border-white/10 p-5"><h3 className="font-medium">{ar ? 'تصدير بياناتك' : 'Export your data'}</h3><p className="mt-1 text-sm text-white/50">{ar ? 'نزّل نسخة من معلومات الحساب والتفضيلات والمحادثات المحفوظة محليًا.' : 'Download a copy of your account summary, preferences and locally saved conversations.'}</p><button onClick={exportData} className="mt-4 flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-sm hover:bg-white/5"><Download size={16}/>{ar ? 'تصدير البيانات' : 'Export data'}</button></section>
-            <section className="rounded-2xl border border-red-500/20 p-5"><h3 className="font-medium">{ar ? 'حذف سجل المحادثات' : 'Clear chat history'}</h3><p className="mt-1 text-sm text-white/50">{ar ? 'يحذف المحادثات من مساحة التخزين المحلية لهذا المتصفح فقط.' : 'Removes conversations from this browser’s local storage only.'}</p><button onClick={clearChats} className="mt-4 flex items-center gap-2 rounded-xl border border-red-500/30 px-4 py-2.5 text-sm text-red-300 hover:bg-red-500/10"><Trash2 size={16}/>{ar ? 'مسح المحادثات' : 'Clear conversations'}</button></section>
+            <section className="rounded-2xl border border-white/10 p-5"><h3 className="font-medium">{ar ? 'تصدير بياناتك' : 'Export your data'}</h3><p className="mt-1 text-sm text-white/50">{ar ? 'نزّل نسخة من بيانات الحساب والتفضيلات وسجل المحادثات المحفوظ.' : 'Download a copy of your account profile, preferences and saved conversations.'}</p><button onClick={exportData} className="mt-4 flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-sm hover:bg-white/5"><Download size={16}/>{ar ? 'تصدير البيانات' : 'Export data'}</button></section>
+            <section className="rounded-2xl border border-red-500/20 p-5"><h3 className="font-medium">{ar ? 'حذف سجل المحادثات' : 'Clear chat history'}</h3><p className="mt-1 text-sm text-white/50">{ar ? 'يحذف سجل المحادثات من حسابك على جميع الأجهزة.' : 'Permanently deletes your account conversation history across devices.'}</p><button onClick={clearChats} className="mt-4 flex items-center gap-2 rounded-xl border border-red-500/30 px-4 py-2.5 text-sm text-red-300 hover:bg-red-500/10"><Trash2 size={16}/>{ar ? 'مسح المحادثات' : 'Clear conversations'}</button></section>
             <p className="text-xs text-amber-200/70">{ar ? 'إدارة البيانات على الخادم، طلب حذف الحساب، وروابط المشاركة لم تُنفذ بعد.' : 'Server-side data controls, account deletion requests and shared-link management are not implemented yet.'}</p>
           </div>}
 
@@ -201,12 +211,12 @@ export default function SettingsPage() {
               <label className={labelClass + ' mt-5'}>{ar ? 'الاسم الظاهر' : 'Display name'}<input className={inputClass} value={profileName} onChange={e => { setProfileName(e.target.value); setSaved(false); }} placeholder={userProfile?.fullName || ''}/></label>
               <label className={labelClass + ' mt-4'}>{ar ? 'اسم المستخدم' : 'Username'}<input className={inputClass} value={prefs.username} onChange={e => update('username',e.target.value)} placeholder="username"/></label>
               <div className="mt-4 rounded-xl bg-white/5 p-3"><div className="flex items-center gap-2 text-sm"><Mail size={15}/>{ar ? 'البريد الإلكتروني' : 'Email address'}</div><p className="mt-1 text-sm text-white/50">{userProfile?.email || '—'}</p></div>
-              <p className="mt-3 text-xs text-amber-200/70">{ar ? 'الاسم واسم المستخدم هنا تفضيلات محلية للعرض فقط؛ تعديل بيانات الحساب الفعلية يحتاج API مخصص.' : 'Display name and username are local display preferences for now; changing the real account profile requires a dedicated API.'}</p>
+              <p className="mt-3 text-xs text-amber-200/70">{ar ? 'يتم حفظ الاسم واسم المستخدم ضمن بيانات حسابك.' : 'Your display name and username are saved to your account.'}</p>
             </section>
           </div>}
 
           <div className="mt-7 flex items-center justify-between border-t border-white/10 pt-5">
-            <span className="text-xs text-white/45">{saved ? <span className="inline-flex items-center gap-1 text-emerald-300"><CheckCircle2 size={14}/>{ar ? 'تم الحفظ على هذا الجهاز' : 'Saved on this device'}</span> : (ar ? 'احفظ التغييرات قبل مغادرة الصفحة' : 'Save changes before leaving this page')}</span>
+            <span className="text-xs text-white/45">{saved ? <span className="inline-flex items-center gap-1 text-emerald-300"><CheckCircle2 size={14}/>{ar ? 'تم الحفظ في حسابك' : 'Saved to your account'}</span> : (ar ? 'احفظ التغييرات قبل مغادرة الصفحة' : 'Save changes before leaving this page')}</span>
             <button onClick={save} disabled={saving} className="flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-semibold text-black hover:bg-white/85"><Save size={16}/>{saving ? (ar ? 'جارٍ الحفظ...' : 'Saving...') : (ar ? 'حفظ التغييرات' : 'Save changes')}</button>
           </div>
         </main>
