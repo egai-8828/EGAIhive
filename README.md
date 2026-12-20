@@ -1,52 +1,35 @@
-# EGAI Hive — Early Access & Invitation Portal
+# EGEI — Electron Web Experience
 
-> **Tagline:** Your AI. Your Data. Your Choice.
+The existing Next.js application is being transitioned from the EGAI Hive early-access invitation portal into the public EGEI website and Electron workspace.
 
-This Next.js (App Router) + TypeScript application implements the **EGAI Hive Early Access & Invitation Portal**, strictly scoped to:
-1. Public bilingual landing page (English LTR + Arabic RTL)
-2. Early access reservation with WhatsApp 6-digit OTP verification
-3. Gated login page (`activated`, `verified_reservation`/`pending_reservation`, `suspended`)
-4. Activated User Portal (future integration preferences + strict 3-slot personal invitation link)
-5. Direct invitation landing & registration (`/invite/[code]`)
-6. Protected Admin Console (`/admin`)
+## Product surfaces
+- Public bilingual EGEI landing page introducing Electron.
+- Public email/password registration and login.
+- Authenticated Electron workspace shell.
+- Existing admin and PostgreSQL/Lambda infrastructure retained during the transition.
 
----
+## Authentication and database
+User registration stores a scrypt password hash in the `user_credentials` table. The application creates an active user and provisions their workspace records. Passwords are never stored in plaintext.
 
-## Project Structure
+Before deploying this branch against the existing RDS database, apply the additive migration:
 
-- `app/` — Next.js App Router pages & REST API route handlers (`app/api/*`)
-- `lib/` — Domain logic (`domain.ts`), PostgreSQL & Lambda transport (`db.ts`, `lambda-client.ts`, `pg-store.ts`, `store.ts`), WhatsApp Cloud API adapter (`whatsapp.ts`), and i18n dictionary
-- `database/` — Canonical PostgreSQL DDL (`schema.sql`), repeatable migrations (`migrations/001_postgres_initial.sql`, `migrate.mjs`), and AWS deployment guide (`RDS-DEPLOYMENT.md`)
-- `services/database-lambda/` — Standalone Node.js 22 AWS Lambda database service for private RDS VPC access
+```bash
+DATABASE_URL="postgres://..." node database/migrate.mjs
+```
 
----
+Ensure the migration runner includes `database/migrations/002_email_password_accounts.sql` (or apply that SQL once through the approved database migration process). The migration makes legacy phone fields nullable and adds the credential table and a case-insensitive unique email index. It does not delete existing user or reservation data.
 
-## Setup & Environment Variables
+## Environment
+- `DATABASE_LAMBDA_URL` and `DATABASE_LAMBDA_SECRET`, or `DATABASE_URL`.
+- `SESSION_SECRET` (at least 32 random characters).
+- Existing admin configuration remains separate.
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
+## Verification
+```bash
+npx tsc --noEmit
+npm run lint
+npm run build
+node --test services/database-lambda/test/lambda.test.mjs
+```
 
-2. Configure environment variables (see `.env.example` for all placeholders):
-   - **Database (required — no SQLite fallback):**
-     - `DATABASE_LAMBDA_URL` + `DATABASE_LAMBDA_SECRET` *(recommended for Amplify SSR -> VPC Lambda -> RDS)*, **or**
-     - `DATABASE_URL` *(direct PostgreSQL connection string for local dev or direct VPC access)*
-   - `SESSION_SECRET` *(recommended >= 32 chars)* — Persistent HMAC key for OTP hashing and session tokens.
-   - `ADMIN_PASSCODE` *(optional)* — Fixed admin passcode; when unset, `/admin` offers a one-time First-Run Admin Setup stored in `admin_users`.
-   - `WHATSAPP_CLOUD_API_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_NAME` *(optional)* — Meta WhatsApp Cloud API credentials. When unset, OTP flows run in clearly labeled **Development / Demo Mode**.
-
-3. Apply PostgreSQL migrations:
-   ```bash
-   DATABASE_URL="postgres://..." node database/migrate.mjs
-   ```
-
-4. Run verification checks:
-   ```bash
-   npx tsc --noEmit
-   npx --yes tsx --test lib/domain.test.ts lib/store.test.ts
-   node --test services/database-lambda/test/lambda.test.mjs
-   npm run build
-   ```
-
-See `database/RDS-DEPLOYMENT.md` and `services/database-lambda/README.md` for full AWS RDS, VPC, and Lambda deployment instructions.
+The Electron model endpoint is intentionally not connected in this branch. The workspace clearly indicates that live inference is pending model deployment and integration testing; it does not fabricate assistant responses.
