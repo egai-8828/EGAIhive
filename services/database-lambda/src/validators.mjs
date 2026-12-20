@@ -17,11 +17,15 @@ export const ALLOWED_OPERATIONS = new Set([
   'admin.login',
   'admin.overview',
   'admin.updateUserStatus',
+  'admin.integrations.list',
+  'admin.integrations.update',
 ]);
 
 export const ADMIN_OPERATIONS = new Set([
   'admin.overview',
   'admin.updateUserStatus',
+  'admin.integrations.list',
+  'admin.integrations.update',
 ]);
 
 export const INTEGRATION_PROVIDERS = [
@@ -31,6 +35,7 @@ export const INTEGRATION_PROVIDERS = [
   'microsoft_outlook',
   'slack',
   'notion',
+  'github',
 ];
 
 export const OTP_PURPOSES = new Set(['reservation', 'login', 'invite']);
