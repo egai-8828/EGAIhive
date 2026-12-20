@@ -61,7 +61,7 @@ export default function WorkspacePage() {
         const settingsResponse = await fetch('/api/account/settings', { headers: { Authorization: 'Bearer ' + userToken } });
         const settings = settingsResponse.ok ? await settingsResponse.json() : null;
         if (live) {
-          setName(settings?.preferences?.nickname || d.user.fullName);
+          setName(settings?.preferences?.nickname || settings?.profile?.fullName || d.user.fullName);
           if (settings?.preferences?.theme) setDark(settings.preferences.theme !== 'light');
         }
       })
