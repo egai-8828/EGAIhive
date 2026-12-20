@@ -1,6 +1,12 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+:root {
+  --font-jakarta: "Segoe UI", Arial, sans-serif;
+  --font-arabic: "Noto Sans Arabic", Tahoma, sans-serif;
+  --font-jetbrains: ui-monospace, SFMono-Regular, monospace;
+}
+
 @theme inline {
   --font-sans: var(--font-jakarta), var(--font-arabic), system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
