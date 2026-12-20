@@ -1,5 +1,7 @@
 export const ALLOWED_OPERATIONS = new Set([
   'health',
+  'auth.register',
+  'auth.loginWithPassword',
   'otp.createChallenge',
   'otp.getChallenge',
   'otp.incrementAttempts',
