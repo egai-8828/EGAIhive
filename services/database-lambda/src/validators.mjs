@@ -11,6 +11,7 @@ export const ALLOWED_OPERATIONS = new Set([
   'account.getSettings',
   'account.updateSettings',
   'account.changePassword',
+  'account.delete',
   'conversations.list',
   'conversations.save',
   'conversations.delete',
