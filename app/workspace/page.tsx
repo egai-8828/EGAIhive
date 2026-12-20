@@ -98,10 +98,10 @@ export default function WorkspacePage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + userToken },
         body: JSON.stringify(chat),
-      }))).catch(() => notify(ar ? 'تعذر مزامنة سجل المحادثات.' : 'Chat history sync failed.'));
+      }))).catch(() => setToast(ar ? 'تعذر مزامنة سجل المحادثات.' : 'Chat history sync failed.'));
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [chats, historyReady, userToken, ar, notify]);
+  }, [chats, historyReady, userToken, ar]);
 
   useEffect(() => {
     try {
