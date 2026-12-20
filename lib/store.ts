@@ -304,6 +304,41 @@ export async function loginAdminAccount(
   return { token, admin: res.admin };
 }
 
+export async function getAdminIntegrationCatalog(options?: StoreBackendOptions) {
+  return dispatchDbOperation<{
+    integrations: Array<{
+      provider: IntegrationProvider;
+      displayName: string;
+      description: string;
+      category: string;
+      enabled: boolean;
+      scopes: string[];
+      updatedAt: string | null;
+    }>;
+  }>('admin.integrations.list', {}, 'admin', options);
+}
+
+export async function adminSetIntegrationEnabled(
+  provider: IntegrationProvider,
+  enabled: boolean,
+  options?: StoreBackendOptions
+) {
+  if (!INTEGRATION_PROVIDERS.includes(provider)) {
+    throw new StoreError('Unsupported integration provider.', 400, 'INVALID_PROVIDER');
+  }
+  return dispatchDbOperation<{
+    integration: {
+      provider: IntegrationProvider;
+      displayName: string;
+      description: string;
+      category: string;
+      enabled: boolean;
+      scopes: string[];
+      updatedAt: string | null;
+    };
+  }>('admin.integrations.update', { provider, enabled }, 'admin', options);
+}
+
 export function requireAdminSession(authHeader: string | null): { adminId: string } {
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     throw new StoreError('Admin authentication required.', 401, 'UNAUTHORIZED');
