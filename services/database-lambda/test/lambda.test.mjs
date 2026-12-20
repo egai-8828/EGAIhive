@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { newDb } from 'pg-mem';
 import { createHandler } from '../src/handler.mjs';
+import { executeOperation } from '../src/repository.mjs';
 import {
   computeCanonicalSignature,
   createNonceStore,
@@ -361,6 +362,7 @@ test('account settings, password changes and conversations are scoped to the aut
   const password = 'InitialPassword!123';
   const salt = crypto.randomBytes(16).toString('hex');
   const passwordHash = salt + ':' + crypto.scryptSync(password, salt, 64).toString('hex');
+  try { await executeOperation(pool, 'auth.register', { name: 'Debug User', email: 'debug@example.com', passwordHash }); } catch (error) { console.error('REGISTER_DEBUG', error); throw error; }
   const registered = await call('auth.register', { name: 'Test User', email: 'test@example.com', passwordHash });
   assert.equal(registered.status, 200);
   const userId = registered.data.user.id;
