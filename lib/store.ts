@@ -217,7 +217,7 @@ export async function updateAccountSettings(
   options?: StoreBackendOptions
 ): Promise<AccountSettings> {
   if (params.fullName !== undefined) {
-    const name = params.fullName.trim().replace(/\\s+/g, ' ');
+    const name = params.fullName.trim().replace(/\s+/g, ' ');
     if (name.length < 2 || name.length > 80) throw new StoreError('Name must be between 2 and 80 characters.', 400, 'VALIDATION_ERROR');
     params.fullName = name;
   }
