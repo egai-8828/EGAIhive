@@ -14,6 +14,7 @@ export const ALLOWED_OPERATIONS = new Set([
   'conversations.list',
   'conversations.save',
   'conversations.delete',
+  'conversations.clear',
   'invitations.getPublic',
   'invitations.redeem',
   'portal.getState',
