@@ -69,6 +69,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const [adminProfile, setAdminProfile] = useState<AdminSummary | null>(null);
 
   useEffect(() => {
+    try {
+      const token = window.sessionStorage.getItem('egei_user_token');
+      const profile = window.sessionStorage.getItem('egei_user_profile');
+      if (token && profile) { setUserToken(token); setUserProfile(JSON.parse(profile) as UserSummary); }
+    } catch { /* Ignore unavailable session storage. */ }
+  }, []);
+
+  useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
   }, [locale]);
@@ -90,6 +98,15 @@ export function Providers({ children }: { children: React.ReactNode }) {
     (token: string | null, user: UserSummary | null) => {
       setUserToken(token);
       setUserProfile(user);
+      try {
+        if (token && user) {
+          window.sessionStorage.setItem('egei_user_token', token);
+          window.sessionStorage.setItem('egei_user_profile', JSON.stringify(user));
+        } else {
+          window.sessionStorage.removeItem('egei_user_token');
+          window.sessionStorage.removeItem('egei_user_profile');
+        }
+      } catch { /* Ignore unavailable session storage. */ }
     },
     []
   );
