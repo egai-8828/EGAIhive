@@ -26,6 +26,11 @@ export default function SettingsPage() {
   const ar = locale === 'ar';
   const [section, setSection] = useState<Section>('general');
   const [saved, setSaved] = useState(false);
+  const [profileName, setProfileName] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [passwordMessage, setPasswordMessage] = useState('');
+  const [saving, setSaving] = useState(false);
   const [prefs, setPrefs] = useState<Preferences>({ nickname: '', username: '', occupation: '', about: '', know: '', response: '', theme: 'dark' });
 
   useEffect(() => {
@@ -34,19 +39,65 @@ export default function SettingsPage() {
   }, [authReady, userToken, router]);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(PREFS_KEY);
-      if (raw) setPrefs(p => ({ ...p, ...JSON.parse(raw) }));
-    } catch { /* Ignore invalid local preferences. */ }
-  }, []);
+    if (!authReady || !userToken) return;
+    let live = true;
+    fetch('/api/account/settings', { headers: { Authorization: 'Bearer ' + userToken } })
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to load account settings');
+        if (!live) return;
+        setProfileName(data.profile.fullName || '');
+        setPrefs(p => ({ ...p, ...(data.preferences || {}), username: data.profile.username || '' }));
+        localStorage.setItem(PREFS_KEY, JSON.stringify({ ...data.preferences, username: data.profile.username || '' }));
+      })
+      .catch(() => {
+        try { const raw = localStorage.getItem(PREFS_KEY); if (raw && live) setPrefs(p => ({ ...p, ...JSON.parse(raw) })); } catch { /* Ignore invalid local preferences. */ }
+        if (live && userProfile?.fullName) setProfileName(userProfile.fullName);
+      });
+    return () => { live = false; };
+  }, [authReady, userToken, userProfile]);
 
   const update = (key: keyof Preferences, value: string) => {
     setPrefs(p => ({ ...p, [key]: value } as Preferences));
     setSaved(false);
   };
-  const save = () => {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-    setSaved(true);
+  const save = async () => {
+    if (!userToken) return;
+    setSaving(true);
+    setSaved(false);
+    try {
+      const response = await fetch('/api/account/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + userToken },
+        body: JSON.stringify({ fullName: profileName, username: prefs.username, preferences: prefs }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to save settings');
+      setProfileName(data.profile.fullName || profileName);
+      setPrefs(p => ({ ...p, ...(data.preferences || {}), username: data.profile.username || '' }));
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ ...data.preferences, username: data.profile.username || '' }));
+      if (userProfile) setUserSession(userToken, { ...userProfile, fullName: data.profile.fullName });
+      setSaved(true);
+    } catch (error) {
+      setSaved(false);
+      window.alert(error instanceof Error ? error.message : 'Unable to save settings');
+    } finally { setSaving(false); }
+  };
+  const changePassword = async () => {
+    setPasswordMessage('');
+    try {
+      const response = await fetch('/api/account/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + userToken },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to change password');
+      setCurrentPassword(''); setNewPassword('');
+      setPasswordMessage(ar ? 'تم تغيير كلمة المرور بنجاح.' : 'Password changed successfully.');
+    } catch (error) {
+      setPasswordMessage(error instanceof Error ? error.message : 'Unable to change password');
+    }
   };
   const signOut = () => {
     setUserSession(null, null);
@@ -140,7 +191,7 @@ export default function SettingsPage() {
 
           {section === 'account' && <div className="space-y-4">
             <section className="rounded-2xl border border-white/10 p-5"><h3 className="font-medium">{ar ? 'ملف الحساب' : 'Account profile'}</h3><div className="mt-5 flex items-center gap-4"><div className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-blue-600 text-xl font-semibold">{(prefs.nickname || userProfile?.fullName || 'E').slice(0,1).toUpperCase()}</div><div><div className="font-medium">{prefs.nickname || userProfile?.fullName || 'EGEI user'}</div><div className="mt-1 text-xs text-white/45">{userProfile?.email || '—'}</div></div></div>
-              <label className={labelClass + ' mt-5'}>{ar ? 'الاسم الظاهر' : 'Display name'}<input className={inputClass} value={prefs.nickname} onChange={e => update('nickname',e.target.value)} placeholder={userProfile?.fullName || ''}/></label>
+              <label className={labelClass + ' mt-5'}>{ar ? 'الاسم الظاهر' : 'Display name'}<input className={inputClass} value={profileName} onChange={e => { setProfileName(e.target.value); setSaved(false); }} placeholder={userProfile?.fullName || ''}/></label>
               <label className={labelClass + ' mt-4'}>{ar ? 'اسم المستخدم' : 'Username'}<input className={inputClass} value={prefs.username} onChange={e => update('username',e.target.value)} placeholder="username"/></label>
               <div className="mt-4 rounded-xl bg-white/5 p-3"><div className="flex items-center gap-2 text-sm"><Mail size={15}/>{ar ? 'البريد الإلكتروني' : 'Email address'}</div><p className="mt-1 text-sm text-white/50">{userProfile?.email || '—'}</p></div>
               <p className="mt-3 text-xs text-amber-200/70">{ar ? 'الاسم واسم المستخدم هنا تفضيلات محلية للعرض فقط؛ تعديل بيانات الحساب الفعلية يحتاج API مخصص.' : 'Display name and username are local display preferences for now; changing the real account profile requires a dedicated API.'}</p>
