@@ -31,6 +31,7 @@ export default function WorkspacePage() {
   const router = useRouter();
   const { userToken, userProfile, setUserSession, locale, authReady, toggleLocale } = useApp();
   const ar = locale === 'ar';
+  const chatStorageKey = userProfile?.id ? STORAGE_KEY + '_' + userProfile.id : STORAGE_KEY;
   const [chats, setChats] = useState<Chat[]>([]);
   const [historyReady, setHistoryReady] = useState(false);
   const [activeId, setActiveId] = useState('');
@@ -71,7 +72,7 @@ export default function WorkspacePage() {
         let loaded = Array.isArray(data.conversations) ? data.conversations as Chat[] : [];
         if (!loaded.length) {
           try {
-            const cached = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]') as Chat[];
+            const cached = JSON.parse(localStorage.getItem(chatStorageKey) || '[]') as Chat[];
             if (Array.isArray(cached)) loaded = cached;
           } catch { /* Ignore invalid local history. */ }
           if (loaded.length) await Promise.all(loaded.map(chat => fetch('/api/conversations', {
@@ -89,11 +90,11 @@ export default function WorkspacePage() {
         if (live) { setChats(loaded); setActiveId(loaded[0].id); setHistoryReady(true); }
       });
     return () => { live = false; };
-  }, [authReady, userToken, historyReady]);
+  }, [authReady, userToken, historyReady, chatStorageKey]);
 
   useEffect(() => {
     if (!historyReady || !userToken) return;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(chats));
+    localStorage.setItem(chatStorageKey, JSON.stringify(chats));
     const timer = window.setTimeout(() => {
       Promise.all(chats.map(chat => fetch('/api/conversations', {
         method: 'POST',
@@ -102,7 +103,7 @@ export default function WorkspacePage() {
       }))).catch(() => setToast(ar ? 'تعذر مزامنة سجل المحادثات.' : 'Chat history sync failed.'));
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [chats, historyReady, userToken, ar]);
+  }, [chats, historyReady, userToken, ar, chatStorageKey]);
 
   useEffect(() => {
     try {
