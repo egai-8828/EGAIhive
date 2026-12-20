@@ -628,6 +628,15 @@ export async function executeOperation(pool, operation, payload, env = process.e
         throw error;
       }
     }
+    case 'account.delete': {
+      const userId = assertNonEmptyString(payload.userId, 'userId', 80);
+      const password = typeof payload.password === 'string' ? payload.password : '';
+      const res = await pool.query('SELECT password_hash FROM user_credentials WHERE user_id=$1', [userId]);
+      if (!res.rowCount || !verifyPasswordScrypt(password, res.rows[0].password_hash)) throw new RepositoryError('Password confirmation failed.', 401, 'INVALID_CREDENTIALS');
+      const deleted = await pool.query('DELETE FROM users WHERE id=$1', [userId]);
+      if (!deleted.rowCount) throw new RepositoryError('Account not found.', 404, 'ACCOUNT_NOT_FOUND');
+      return { deleted: true };
+    }
     case 'account.changePassword': {
       const userId = assertNonEmptyString(payload.userId, 'userId', 80);
       const currentPassword = typeof payload.currentPassword === 'string' ? payload.currentPassword : '';
