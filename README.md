@@ -17,7 +17,7 @@ Before deploying this branch against the existing RDS database, apply the additi
 DATABASE_URL="postgres://..." node database/migrate.mjs
 ```
 
-Ensure the migration runner includes `database/migrations/002_email_password_accounts.sql` (or apply that SQL once through the approved database migration process). The migration makes legacy phone fields nullable and adds the credential table and a case-insensitive unique email index. It does not delete existing user or reservation data.
+The migration runner automatically applies every unapplied SQL file in `database/migrations/` in filename order. Migration 002 makes legacy phone fields nullable and adds the email/password credential table. It does not delete existing user or reservation data.
 
 ## Environment
 - `DATABASE_LAMBDA_URL` and `DATABASE_LAMBDA_SECRET`, or `DATABASE_URL`.
