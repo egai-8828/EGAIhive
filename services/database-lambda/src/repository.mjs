@@ -181,7 +181,7 @@ export async function executeOperation(pool, operation, payload, env = process.e
       const name = assertNonEmptyString(payload.name, 'name', 80);
       const email = assertNonEmptyString(payload.email, 'email', 160).toLowerCase();
       const passwordHash = assertNonEmptyString(payload.passwordHash, 'passwordHash', 256);
-      if (!/^[^\s@]+@[^\s@]+\\.[^\s@]{2,}$/.test(email)) throw new RepositoryError('Enter a valid email address.', 400, 'VALIDATION_ERROR');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new RepositoryError('Enter a valid email address.', 400, 'VALIDATION_ERROR');
       return withTransaction(pool, async (client) => {
         const exists = await client.query('SELECT user_id FROM user_credentials WHERE LOWER(email) = $1', [email]);
         if (exists.rowCount) throw new RepositoryError('An account with this email already exists.', 409, 'EMAIL_IN_USE');
