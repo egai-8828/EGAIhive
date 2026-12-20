@@ -45,9 +45,9 @@ $$;
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   full_name TEXT NOT NULL,
-  country_code TEXT NOT NULL,
-  country_name TEXT NOT NULL,
-  phone_e164 TEXT NOT NULL UNIQUE,
+  country_code TEXT,
+  country_name TEXT,
+  phone_e164 TEXT UNIQUE,
   email TEXT,
   status account_status NOT NULL DEFAULT 'pending_reservation',
   invited_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
@@ -144,3 +144,7 @@ CREATE INDEX IF NOT EXISTS idx_integration_prefs_user ON integration_preferences
 CREATE INDEX IF NOT EXISTS idx_oauth_conn_user ON oauth_connections(user_id);
 CREATE INDEX IF NOT EXISTS idx_otp_phone_purpose ON otp_challenges(phone_e164, purpose);
 CREATE INDEX IF NOT EXISTS idx_otp_expires_at ON otp_challenges(expires_at);
+
+-- Standard email/password authentication for EGEI user accounts.
+CREATE TABLE IF NOT EXISTS user_credentials (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,password_hash TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_unique_lower ON users (LOWER(email)) WHERE email IS NOT NULL;
