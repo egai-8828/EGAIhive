@@ -227,6 +227,10 @@ export async function updateAccountSettings(
   return dispatchDbOperation<AccountSettings>('account.updateSettings', { userId, ...params }, 'app', options);
 }
 
+export async function deleteUserAccount(userId: string, password: string, options?: StoreBackendOptions): Promise<{ deleted: boolean }> {
+  return dispatchDbOperation<{ deleted: boolean }>('account.delete', { userId, password }, 'app', options);
+}
+
 export async function changeAccountPassword(
   userId: string,
   currentPassword: string,
