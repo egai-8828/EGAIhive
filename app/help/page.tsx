@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { ArrowLeft, BookOpen, CircleHelp, Mail, ShieldCheck, Sparkles } from 'lucide-react';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
@@ -22,7 +23,7 @@ export default function HelpPage() {
     ['Are Gmail and other apps connected?', 'They are listed as planned integrations. Live connections require each provider’s OAuth configuration and credentials.'],
     ['Is the Electron model live?', 'The chat interface is available, but inference requires a deployed model endpoint and integration testing.'],
   ];
-  const Icon = ({ children }: { children: React.ReactNode }) => <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-300">{children}</div>;
+  const Icon = ({ children }: { children: ReactNode }) => <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-300">{children}</div>;
   return <div className="min-h-screen bg-[#050811] text-slate-100">
     <Header />
     <main className="mx-auto max-w-4xl px-5 py-14">
