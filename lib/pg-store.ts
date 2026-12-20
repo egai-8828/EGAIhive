@@ -696,6 +696,15 @@ export async function executePgOperation(
         throw error;
       }
     }
+    case 'account.delete': {
+      const userId = assertNonEmptyString(payload.userId, 'userId', 80);
+      const password = typeof payload.password === 'string' ? payload.password : '';
+      const res = await pool.query('SELECT password_hash FROM user_credentials WHERE user_id=$1', [userId]);
+      if ((res.rowCount ?? 0) === 0 || !verifyPassword(password, String(res.rows[0].password_hash))) throw new PgRepositoryError('Password confirmation failed.', 401, 'INVALID_CREDENTIALS');
+      const deleted = await pool.query('DELETE FROM users WHERE id=$1', [userId]);
+      if ((deleted.rowCount ?? 0) === 0) throw new PgRepositoryError('Account not found.', 404, 'ACCOUNT_NOT_FOUND');
+      return { deleted: true };
+    }
     case 'account.changePassword': {
       const userId = assertNonEmptyString(payload.userId, 'userId', 80);
       const currentPassword = typeof payload.currentPassword === 'string' ? payload.currentPassword : '';
