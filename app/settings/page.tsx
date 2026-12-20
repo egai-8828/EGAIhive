@@ -24,6 +24,8 @@ export default function SettingsPage() {
   const router = useRouter();
   const { userToken, userProfile, authReady, setUserSession, locale, toggleLocale } = useApp();
   const ar = locale === 'ar';
+  const prefsStorageKey = userProfile?.id ? PREFS_KEY + '_' + userProfile.id : PREFS_KEY;
+  const chatStorageKey = userProfile?.id ? CHAT_KEY + '_' + userProfile.id : CHAT_KEY;
   const [section, setSection] = useState<Section>('general');
   const [saved, setSaved] = useState(false);
   const [profileName, setProfileName] = useState('');
@@ -48,10 +50,10 @@ export default function SettingsPage() {
         if (!live) return;
         setProfileName(data.profile.fullName || '');
         setPrefs(p => ({ ...p, ...(data.preferences || {}), username: data.profile.username || '' }));
-        localStorage.setItem(PREFS_KEY, JSON.stringify({ ...data.preferences, username: data.profile.username || '' }));
+        localStorage.setItem(prefsStorageKey, JSON.stringify({ ...data.preferences, username: data.profile.username || '' }));
       })
       .catch(() => {
-        try { const raw = localStorage.getItem(PREFS_KEY); if (raw && live) setPrefs(p => ({ ...p, ...JSON.parse(raw) })); } catch { /* Ignore invalid local preferences. */ }
+        try { const raw = localStorage.getItem(prefsStorageKey); if (raw && live) setPrefs(p => ({ ...p, ...JSON.parse(raw) })); } catch { /* Ignore invalid local preferences. */ }
         if (live && userProfile?.fullName) setProfileName(userProfile.fullName);
       });
     return () => { live = false; };
@@ -125,7 +127,7 @@ export default function SettingsPage() {
       const response = await fetch('/api/conversations', { method: 'DELETE', headers: { Authorization: 'Bearer ' + userToken } });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Unable to clear chat history');
-      localStorage.removeItem(CHAT_KEY);
+      localStorage.removeItem(chatStorageKey);
       window.dispatchEvent(new CustomEvent('egei-chat-history-cleared'));
       window.alert(ar ? 'تم حذف سجل المحادثات من الحساب.' : 'Conversation history was deleted from your account.');
     } catch (error) {
