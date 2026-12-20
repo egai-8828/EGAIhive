@@ -145,7 +145,7 @@ export default function WorkspacePage() {
           <button onClick={() => setPluginOpen(true)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm hover:bg-white/10">
             <Plug size={18}/><span>{ar ? 'المكونات الإضافية' : 'Explore integrations'}</span>
           </button>
-          <button onClick={() => setSettingsOpen(true)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm hover:bg-white/10">
+          <button onClick={() => router.push('/settings')} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm hover:bg-white/10">
             <Settings2 size={18}/><span>{ar ? 'الإعدادات' : 'Settings'}</span>
           </button>
         </div>
@@ -166,7 +166,7 @@ export default function WorkspacePage() {
           )) : <p className={`px-3 py-4 text-xs ${subtle}`}>{ar ? 'لا توجد محادثات مطابقة' : 'No matching chats'}</p>}
         </div>
         <div className={`border-t ${border} p-3`}>
-          <button onClick={() => setSettingsOpen(true)} className="flex w-full items-center gap-3 rounded-xl p-2 text-start hover:bg-white/10">
+          <button onClick={() => router.push('/settings')} className="flex w-full items-center gap-3 rounded-xl p-2 text-start hover:bg-white/10">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-blue-600 text-sm font-semibold text-white">E</div>
             <div className="min-w-0 flex-1"><div className="truncate text-sm font-medium">{name || userProfile?.fullName || 'EGEI Account'}</div><div className={`truncate text-xs ${subtle}`}>{userProfile?.email || 'Electron workspace'}</div></div>
             <MoreHorizontal size={18}/>
@@ -186,7 +186,7 @@ export default function WorkspacePage() {
           <div className="flex items-center gap-1">
             <div className={`hidden items-center gap-1 rounded-full border ${border} px-2.5 py-1.5 text-[11px] ${subtle} sm:flex`}><span className="h-1.5 w-1.5 rounded-full bg-amber-400"/>{ar ? 'النموذج غير متصل' : 'Model offline'}</div>
             <button onClick={toggleLocale} className="rounded-lg p-2 hover:bg-white/10" title="Language"><Languages size={18}/></button>
-            <button onClick={() => setSettingsOpen(true)} className="rounded-lg p-2 hover:bg-white/10" title="Settings"><Settings2 size={18}/></button>
+            <button onClick={() => router.push('/settings')} className="rounded-lg p-2 hover:bg-white/10" title="Settings"><Settings2 size={18}/></button>
             <button onClick={signOut} className="rounded-lg p-2 hover:bg-white/10" title={ar ? 'تسجيل الخروج' : 'Sign out'}><LogOut size={18}/></button>
           </div>
         </header>
