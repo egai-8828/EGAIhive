@@ -3,12 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Activity, Archive, ArrowDown, ArrowUp, AudioLines, Bot, Check, ChevronDown,
-  ChevronLeft, ChevronRight, CircleHelp, Code2, Copy, File, FileText, Globe2,
-  History, Image as ImageIcon, Languages, Link2, Menu, MessageSquare, MoreHorizontal,
-  Paperclip, Plus, Search, Send, Settings2, ShieldCheck, Sparkles, SquarePen,
-  Sun, Moon, ThumbsDown, ThumbsUp, Trash2, Upload, X, Zap, LogOut, PanelLeftClose,
-  PanelLeftOpen, Plug, ExternalLink, Command, CircleAlert
+  Activity, ArrowUp, AudioLines, Bot, Check, ChevronDown, Code2, Copy, File, FileText,
+  Globe2, Languages, Menu, MoreHorizontal, Plus, Search, Settings2, Sparkles, SquarePen,
+  Sun, Moon, ThumbsDown, ThumbsUp, Trash2, X, LogOut, PanelLeftClose, PanelLeftOpen,
+  Plug, ExternalLink, CircleAlert
 } from 'lucide-react';
 import { useApp } from '@/components/Providers';
 
@@ -40,15 +38,12 @@ export default function WorkspacePage() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [pluginOpen, setPluginOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [toast, setToast] = useState('');
   const [dark, setDark] = useState(true);
   const [attachments, setAttachments] = useState<File[]>([]);
   const [name, setName] = useState('');
-  const [loading, setLoading] = useState(true);
   const [mobileSidebar, setMobileSidebar] = useState(false);
   const [pluginQuery, setPluginQuery] = useState('');
-  const [enabledPlugins, setEnabledPlugins] = useState<string[]>([]);
   const [copied, setCopied] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -61,7 +56,7 @@ export default function WorkspacePage() {
     fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + userToken } })
       .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Session expired'); if (live) setName(d.user.fullName); })
       .catch(() => { if (live) { setUserSession(null, null); router.replace('/login'); } })
-      .finally(() => { if (live) setLoading(false); });
+      .finally(() => { /* Auth check completed. */ });
     return () => { live = false; };
   }, [authReady, userToken, router, setUserSession]);
 
@@ -270,7 +265,7 @@ export default function WorkspacePage() {
         <section onClick={e => e.stopPropagation()} className={\`w-full max-w-md rounded-2xl border \${border} \${dark ? 'bg-[#202020]' : 'bg-white'} p-5 shadow-2xl\`}>
           <div className="mb-5 flex items-center justify-between"><h2 className="text-lg font-semibold">{ar ? 'الإعدادات' : 'Settings'}</h2><button onClick={() => setSettingsOpen(false)} className="rounded-lg p-2 hover:bg-white/10"><X size={18}/></button></div>
           <div className={\`divide-y \${border}\`}>
-            <div className="flex items-center justify-between py-4"><div><div className="text-sm font-medium">{ar ? 'المظهر' : 'Appearance'}</div><div className={\`mt-1 text-xs \${subtle}\`}>{ar ? 'فاتح أو داكن' : 'Light or dark theme'}</div></div><button onClick={() => setDark(v => !v)} className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm">{dark ? <Moon size={15}/> : <Sun size={15}/ >}{dark ? (ar ? 'داكن' : 'Dark') : (ar ? 'فاتح' : 'Light')}</button></div>
+            <div className="flex items-center justify-between py-4"><div><div className="text-sm font-medium">{ar ? 'المظهر' : 'Appearance'}</div><div className={\`mt-1 text-xs \${subtle}\`}>{ar ? 'فاتح أو داكن' : 'Light or dark theme'}</div></div><button onClick={() => setDark(v => !v)} className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm">{dark ? <Moon size={15}/> : <Sun size={15}/>}{dark ? (ar ? 'داكن' : 'Dark') : (ar ? 'فاتح' : 'Light')}</button></div>
             <div className="flex items-center justify-between py-4"><div><div className="text-sm font-medium">{ar ? 'اللغة' : 'Language'}</div><div className={\`mt-1 text-xs \${subtle}\`}>{ar ? 'العربية' : 'English'}</div></div><button onClick={toggleLocale} className="rounded-lg border border-white/10 px-3 py-2 text-sm">{ar ? 'English' : 'العربية'}</button></div>
             <div className="flex items-center justify-between py-4"><div><div className="text-sm font-medium">{ar ? 'سجل المحادثات' : 'Chat history'}</div><div className={\`mt-1 text-xs \${subtle}\`}>{ar ? 'مسح المحادثات المحفوظة على هذا الجهاز' : 'Clear locally saved conversations'}</div></div><button onClick={() => { localStorage.removeItem(STORAGE_KEY); const c = makeChat(); setChats([c]); setActiveId(c.id); setSettingsOpen(false); }} className="rounded-lg border border-red-500/30 px-3 py-2 text-sm text-red-400">{ar ? 'مسح' : 'Clear'}</button></div>
           </div>
