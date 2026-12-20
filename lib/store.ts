@@ -193,6 +193,69 @@ export async function setIntegrationPreference(
   );
 }
 
+
+export interface AccountSettings {
+  profile: { id: string; fullName: string; email: string | null; username: string };
+  preferences: Record<string, string>;
+}
+
+export interface StoredConversation {
+  id: string;
+  title: string;
+  messages: Array<{ id: string; role: 'user' | 'assistant'; content: string; createdAt: number }>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function getAccountSettings(userId: string, options?: StoreBackendOptions): Promise<AccountSettings> {
+  return dispatchDbOperation<AccountSettings>('account.getSettings', { userId }, 'app', options);
+}
+
+export async function updateAccountSettings(
+  userId: string,
+  params: { fullName?: string; username?: string; preferences?: Record<string, string> },
+  options?: StoreBackendOptions
+): Promise<AccountSettings> {
+  if (params.fullName !== undefined) {
+    const name = params.fullName.trim().replace(/\\s+/g, ' ');
+    if (name.length < 2 || name.length > 80) throw new StoreError('Name must be between 2 and 80 characters.', 400, 'VALIDATION_ERROR');
+    params.fullName = name;
+  }
+  if (params.username !== undefined && params.username !== '' && !/^[A-Za-z0-9_]{3,30}$/.test(params.username)) {
+    throw new StoreError('Username must be 3–30 letters, numbers or underscores.', 400, 'INVALID_USERNAME');
+  }
+  return dispatchDbOperation<AccountSettings>('account.updateSettings', { userId, ...params }, 'app', options);
+}
+
+export async function changeAccountPassword(
+  userId: string,
+  currentPassword: string,
+  newPassword: string,
+  options?: StoreBackendOptions
+): Promise<{ changed: boolean }> {
+  if (newPassword.length < 8 || newPassword.length > 128) throw new StoreError('New password must be 8–128 characters.', 400, 'INVALID_PASSWORD');
+  return dispatchDbOperation<{ changed: boolean }>('account.changePassword', { userId, currentPassword, newPassword }, 'app', options);
+}
+
+export async function listUserConversations(userId: string, options?: StoreBackendOptions): Promise<{ conversations: StoredConversation[] }> {
+  return dispatchDbOperation<{ conversations: StoredConversation[] }>('conversations.list', { userId }, 'app', options);
+}
+
+export async function saveUserConversation(
+  userId: string,
+  conversation: { id: string; title: string; messages: StoredConversation['messages'] },
+  options?: StoreBackendOptions
+): Promise<{ conversation: StoredConversation }> {
+  if (!conversation.id || conversation.id.length > 80 || !Array.isArray(conversation.messages) || conversation.messages.length > 200) {
+    throw new StoreError('Invalid conversation.', 400, 'INVALID_CONVERSATION');
+  }
+  return dispatchDbOperation<{ conversation: StoredConversation }>('conversations.save', { userId, ...conversation }, 'app', options);
+}
+
+export async function deleteUserConversation(userId: string, id: string, options?: StoreBackendOptions): Promise<{ deleted: boolean }> {
+  return dispatchDbOperation<{ deleted: boolean }>('conversations.delete', { userId, id }, 'app', options);
+}
+
 // --- Admin Auth & Management ---
 
 export async function getAdminAuthStatus(
