@@ -53,7 +53,7 @@ export default function WorkspacePage() {
     if (!userToken) { router.replace('/login'); return; }
     let live = true;
     fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + userToken } })
-      .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Session expired'); if (live) setName(d.user.fullName); })
+      .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Session expired'); if (live) { const prefs = JSON.parse(localStorage.getItem('egei_account_preferences_v1') || '{}'); setName(prefs.nickname || d.user.fullName); } })
       .catch(() => { if (live) { setUserSession(null, null); router.replace('/login'); } })
       .finally(() => { /* Auth check completed. */ });
     return () => { live = false; };
@@ -75,6 +75,13 @@ export default function WorkspacePage() {
   useEffect(() => {
     if (chats.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(chats));
   }, [chats]);
+
+  useEffect(() => {
+    try {
+      const prefs = JSON.parse(localStorage.getItem('egei_account_preferences_v1') || '{}');
+      if (prefs.theme) setDark(prefs.theme !== 'light');
+    } catch { /* Ignore invalid preferences. */ }
+  }, []);
 
   const notify = useCallback((message: string) => {
     setToast(message);
