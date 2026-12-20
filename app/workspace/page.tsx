@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   Activity, ArrowUp, AudioLines, Bot, Check, ChevronDown, Code2, Copy, File as FileIcon, FileText,
   Globe2, Languages, Menu, MoreHorizontal, Plus, Search, Settings2, Sparkles, SquarePen,
-  Sun, Moon, ThumbsDown, ThumbsUp, Trash2, X, LogOut, PanelLeftClose, PanelLeftOpen,
+  ThumbsDown, ThumbsUp, Trash2, X, LogOut, PanelLeftClose, PanelLeftOpen,
   Plug, ExternalLink, CircleAlert
 } from 'lucide-react';
 import { useApp } from '@/components/Providers';
@@ -37,7 +37,6 @@ export default function WorkspacePage() {
   const [search, setSearch] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [pluginOpen, setPluginOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState('');
   const [dark, setDark] = useState(true);
   const [attachments, setAttachments] = useState<File[]>([]);
@@ -261,18 +260,6 @@ export default function WorkspacePage() {
         </section>
       </div>}
 
-      {settingsOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3" onClick={() => setSettingsOpen(false)}>
-        <section onClick={e => e.stopPropagation()} className={`w-full max-w-md rounded-2xl border ${border} ${dark ? 'bg-[#202020]' : 'bg-white'} p-5 shadow-2xl`}>
-          <div className="mb-5 flex items-center justify-between"><h2 className="text-lg font-semibold">{ar ? 'الإعدادات' : 'Settings'}</h2><button onClick={() => setSettingsOpen(false)} className="rounded-lg p-2 hover:bg-white/10"><X size={18}/></button></div>
-          <div className={`divide-y ${border}`}>
-            <div className="flex items-center justify-between py-4"><div><div className="text-sm font-medium">{ar ? 'المظهر' : 'Appearance'}</div><div className={`mt-1 text-xs ${subtle}`}>{ar ? 'فاتح أو داكن' : 'Light or dark theme'}</div></div><button onClick={() => setDark(v => !v)} className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm">{dark ? <Moon size={15}/> : <Sun size={15}/>}{dark ? (ar ? 'داكن' : 'Dark') : (ar ? 'فاتح' : 'Light')}</button></div>
-            <div className="flex items-center justify-between py-4"><div><div className="text-sm font-medium">{ar ? 'اللغة' : 'Language'}</div><div className={`mt-1 text-xs ${subtle}`}>{ar ? 'العربية' : 'English'}</div></div><button onClick={toggleLocale} className="rounded-lg border border-white/10 px-3 py-2 text-sm">{ar ? 'English' : 'العربية'}</button></div>
-            <div className="flex items-center justify-between py-4"><div><div className="text-sm font-medium">{ar ? 'سجل المحادثات' : 'Chat history'}</div><div className={`mt-1 text-xs ${subtle}`}>{ar ? 'مسح المحادثات المحفوظة على هذا الجهاز' : 'Clear locally saved conversations'}</div></div><button onClick={() => { localStorage.removeItem(STORAGE_KEY); const c = makeChat(); setChats([c]); setActiveId(c.id); setSettingsOpen(false); }} className="rounded-lg border border-red-500/30 px-3 py-2 text-sm text-red-400">{ar ? 'مسح' : 'Clear'}</button></div>
-          </div>
-          <p className={`mt-4 text-[11px] leading-5 ${subtle}`}>{ar ? 'إعدادات الحساب والتكاملات المتقدمة ستظهر هنا بعد اكتمال ربط الخدمات.' : 'Account and advanced integration settings will be available as services are connected.'}</p>
-          <button onClick={() => setSettingsOpen(false)} className="mt-4 w-full rounded-lg bg-white py-2.5 text-sm font-medium text-black">{ar ? 'إغلاق' : 'Close'}</button>
-        </section>
-      </div>}
     </div>
   );
 }
