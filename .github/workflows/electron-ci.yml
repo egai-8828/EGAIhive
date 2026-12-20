@@ -1,0 +1,33 @@
+name: Electron workspace checks
+
+on:
+  push:
+    branches:
+      - feature/electron-chat-interface
+  pull_request:
+    branches:
+      - feature/egei-electron-product-experience
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      APP_URL: http://localhost:3000
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/egei_hive
+      SESSION_SECRET: ci-only-session-secret-not-used-for-production-000000000000
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: TypeScript check
+        run: bunx tsc --noEmit
+      - name: Build Next.js app
+        run: bun run build
