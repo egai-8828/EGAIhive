@@ -237,10 +237,7 @@ export async function executePgOperation(
         const userId = 'usr_' + crypto.randomUUID();
         await client.query("INSERT INTO users (id, full_name, country_code, country_name, phone_e164, email, status, created_at, activated_at, updated_at) VALUES ($1,$2,NULL,NULL,NULL,$3,'activated',NOW(),NOW(),NOW())", [userId, name, email]);
         await client.query('INSERT INTO user_credentials (user_id, password_hash) VALUES ($1,$2)', [userId, passwordHash]);
-        for (const provider of INTEGRATION_PROVIDERS) {
-          await client.query("INSERT INTO integration_preferences (id,user_id,provider,selected,updated_at) VALUES ($1,$2,$3::integration_provider,FALSE,NOW()) ON CONFLICT (user_id,provider) DO NOTHING", ['pref_'+userId+'_'+provider,userId,provider]);
-          await client.query("INSERT INTO oauth_connections (id,user_id,provider,status,scopes,connected_at,updated_at) VALUES ($1,$2,$3::integration_provider,'not_connected',NULL,NULL,NOW()) ON CONFLICT (user_id,provider) DO NOTHING", ['oauth_'+userId+'_'+provider,userId,provider]);
-        }
+        await ensureUserProvisioned(client, userId);
         const row = await client.query('SELECT id,full_name,country_code,country_name,phone_e164,email,status::text AS status,invited_by_user_id,created_at,activated_at,updated_at FROM users WHERE id=$1',[userId]);
         return { user: mapUserRow(row.rows[0]) };
       });
