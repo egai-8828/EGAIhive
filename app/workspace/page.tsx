@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Activity, ArrowUp, AudioLines, Bot, Check, ChevronDown, Code2, Copy, File, FileText,
+  Activity, ArrowUp, AudioLines, Bot, Check, ChevronDown, Code2, Copy, File as FileIcon, FileText,
   Globe2, Languages, Menu, MoreHorizontal, Plus, Search, Settings2, Sparkles, SquarePen,
   Sun, Moon, ThumbsDown, ThumbsUp, Trash2, X, LogOut, PanelLeftClose, PanelLeftOpen,
   Plug, ExternalLink, CircleAlert
@@ -228,7 +228,7 @@ export default function WorkspacePage() {
 
         <div className="shrink-0 px-3 pb-3 pt-2 md:px-5">
           <div className={`mx-auto max-w-3xl rounded-[26px] border ${dark ? 'border-[#424242] bg-[#303030]' : 'border-[#d7d7dc] bg-white'} shadow-sm`}>
-            {attachments.length > 0 && <div className="flex flex-wrap gap-2 px-4 pt-3">{attachments.map((f, i) => <div key={f.name + i} className="flex max-w-[220px] items-center gap-2 rounded-lg border border-white/10 px-2.5 py-2 text-xs"><File size={14}/><span className="truncate">{f.name}</span><button onClick={() => setAttachments(prev => prev.filter((_, j) => j !== i))}><X size={13}/></button></div>)}</div>}
+            {attachments.length > 0 && <div className="flex flex-wrap gap-2 px-4 pt-3">{attachments.map((f, i) => <div key={f.name + i} className="flex max-w-[220px] items-center gap-2 rounded-lg border border-white/10 px-2.5 py-2 text-xs"><FileIcon size={14}/><span className="truncate">{f.name}</span><button onClick={() => setAttachments(prev => prev.filter((_, j) => j !== i))}><X size={13}/></button></div>)}</div>}
             <textarea ref={textareaRef} value={input} onChange={e => { setInput(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 180) + 'px'; }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }} rows={1} placeholder={ar ? 'اسأل Electron أي شيء' : 'Message Electron'} className="max-h-[180px] min-h-[54px] w-full resize-none bg-transparent px-5 pb-2 pt-4 text-[15px] outline-none placeholder:text-[#999]"/>
             <div className="flex items-center justify-between px-3 pb-3">
               <div className="flex items-center gap-1">
