@@ -32,7 +32,7 @@ export default function SettingsPage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [passwordMessage, setPasswordMessage] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState(false);\n  const [deletePassword, setDeletePassword] = useState('');\n  const [deleteConfirmation, setDeleteConfirmation] = useState('');
   const [prefs, setPrefs] = useState<Preferences>({ nickname: '', username: '', occupation: '', about: '', know: '', response: '', theme: 'dark' });
 
   useEffect(() => {
@@ -84,6 +84,23 @@ export default function SettingsPage() {
       setSaved(false);
       window.alert(error instanceof Error ? error.message : 'Unable to save settings');
     } finally { setSaving(false); }
+  };
+  const deleteAccount = async () => {
+    if (deleteConfirmation !== 'DELETE' || !deletePassword) return;
+    if (!window.confirm(ar ? 'هذا الإجراء نهائي وسيحذف حسابك وبياناتك. هل تريد المتابعة؟' : 'This permanently deletes your account and its data. Continue?')) return;
+    try {
+      const response = await fetch('/api/account', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + userToken },
+        body: JSON.stringify({ password: deletePassword, confirmation: deleteConfirmation }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to delete account');
+      setUserSession(null, null);
+      router.replace('/');
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to delete account');
+    }
   };
   const changePassword = async () => {
     setPasswordMessage('');
@@ -213,6 +230,13 @@ export default function SettingsPage() {
               <label className={labelClass + ' mt-4'}>{ar ? 'اسم المستخدم' : 'Username'}<input className={inputClass} value={prefs.username} onChange={e => update('username',e.target.value)} placeholder="username"/></label>
               <div className="mt-4 rounded-xl bg-white/5 p-3"><div className="flex items-center gap-2 text-sm"><Mail size={15}/>{ar ? 'البريد الإلكتروني' : 'Email address'}</div><p className="mt-1 text-sm text-white/50">{userProfile?.email || '—'}</p></div>
               <p className="mt-3 text-xs text-amber-200/70">{ar ? 'يتم حفظ الاسم واسم المستخدم ضمن بيانات حسابك.' : 'Your display name and username are saved to your account.'}</p>
+            </section>
+            <section className="rounded-2xl border border-red-500/30 p-5">
+              <h3 className="font-medium text-red-300">{ar ? 'حذف الحساب نهائيًا' : 'Delete account permanently'}</h3>
+              <p className="mt-2 text-sm text-white/55">{ar ? 'سيتم حذف ملفك الشخصي وإعداداتك وسجل محادثاتك والبيانات المرتبطة بحسابك. لا يمكن التراجع عن هذا الإجراء.' : 'Your profile, settings, conversation history and account-linked records will be deleted. This action cannot be undone.'}</p>
+              <label className={labelClass + ' mt-4'}>{ar ? 'كلمة المرور للتأكيد' : 'Confirm with your password'}<input type="password" autoComplete="current-password" className={inputClass} value={deletePassword} onChange={e => setDeletePassword(e.target.value)}/></label>
+              <label className={labelClass + ' mt-4'}>{ar ? 'اكتب DELETE للتأكيد' : 'Type DELETE to confirm'}<input className={inputClass} value={deleteConfirmation} onChange={e => setDeleteConfirmation(e.target.value)} placeholder="DELETE"/></label>
+              <button onClick={deleteAccount} disabled={!deletePassword || deleteConfirmation !== 'DELETE'} className="mt-4 rounded-xl border border-red-500/40 px-4 py-2.5 text-sm text-red-300 hover:bg-red-500/10 disabled:opacity-40">{ar ? 'حذف حسابي نهائيًا' : 'Delete my account'}</button>
             </section>
           </div>}
 
