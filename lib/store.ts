@@ -121,7 +121,7 @@ export async function registerUserAccount(params: { name: string; email: string;
   const email = params.email.trim().toLowerCase();
   const password = params.password || '';
   if (name.length < 2 || name.length > 80) throw new StoreError('Name must be between 2 and 80 characters.', 400, 'VALIDATION_ERROR');
-  if (!/^[^\s@]+@[^\s@]+\\.[^\s@]{2,}$/.test(email) || email.length > 160) throw new StoreError('Enter a valid email address.', 400, 'VALIDATION_ERROR');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 160) throw new StoreError('Enter a valid email address.', 400, 'VALIDATION_ERROR');
   if (password.length < 8 || password.length > 128) throw new StoreError('Password must be between 8 and 128 characters.', 400, 'VALIDATION_ERROR');
   const { user } = await dispatchDbOperation<{ user: UserRecord }>('auth.register', { name, email, passwordHash: hashPassword(password) }, 'app', options);
   const token = signSessionToken({ sub: user.id, role: 'user' }, getSessionSecret());
