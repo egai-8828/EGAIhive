@@ -55,7 +55,16 @@ export default function WorkspacePage() {
     if (!userToken) { router.replace('/login'); return; }
     let live = true;
     fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + userToken } })
-      .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Session expired'); if (live) { const prefs = JSON.parse(localStorage.getItem('egei_account_preferences_v1') || '{}'); setName(prefs.nickname || d.user.fullName); } })
+      .then(async r => {
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || 'Session expired');
+        const settingsResponse = await fetch('/api/account/settings', { headers: { Authorization: 'Bearer ' + userToken } });
+        const settings = settingsResponse.ok ? await settingsResponse.json() : null;
+        if (live) {
+          setName(settings?.preferences?.nickname || d.user.fullName);
+          if (settings?.preferences?.theme) setDark(settings.preferences.theme !== 'light');
+        }
+      })
       .catch(() => { if (live) { setUserSession(null, null); router.replace('/login'); } })
       .finally(() => { /* Auth check completed. */ });
     return () => { live = false; };
