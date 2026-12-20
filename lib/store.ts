@@ -252,6 +252,10 @@ export async function saveUserConversation(
   return dispatchDbOperation<{ conversation: StoredConversation }>('conversations.save', { userId, ...conversation }, 'app', options);
 }
 
+export async function clearUserConversations(userId: string, options?: StoreBackendOptions): Promise<{ cleared: boolean }> {
+  return dispatchDbOperation<{ cleared: boolean }>('conversations.clear', { userId }, 'app', options);
+}
+
 export async function deleteUserConversation(userId: string, id: string, options?: StoreBackendOptions): Promise<{ deleted: boolean }> {
   return dispatchDbOperation<{ deleted: boolean }>('conversations.delete', { userId, id }, 'app', options);
 }
