@@ -7,12 +7,12 @@ import { Globe, Hexagon, Menu, X } from 'lucide-react';
 import { useApp } from './Providers';
 
 export function Header() {
-  const { t, toggleLocale, userToken } = useApp();
+  const { t, toggleLocale, userToken, locale } = useApp();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const primaryHref = userToken ? '/workspace' : '/signup';
-  const primaryLabel = userToken ? 'Electron Workspace' : (t.locale === 'ar' ? 'إنشاء حساب' : 'Create account');
+  const primaryLabel = userToken ? 'Electron Workspace' : (locale === 'ar' ? 'إنشاء حساب' : 'Create account');
 
   const isHome = pathname === '/';
 
