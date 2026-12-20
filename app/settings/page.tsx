@@ -79,7 +79,7 @@ export default function SettingsPage() {
       if (!response.ok) throw new Error(data.error || 'Unable to save settings');
       setProfileName(data.profile.fullName || profileName);
       setPrefs(p => ({ ...p, ...(data.preferences || {}), username: data.profile.username || '' }));
-      localStorage.setItem(PREFS_KEY, JSON.stringify({ ...data.preferences, username: data.profile.username || '' }));
+      localStorage.setItem(prefsStorageKey, JSON.stringify({ ...data.preferences, username: data.profile.username || '' }));
       if (userProfile) setUserSession(userToken, { ...userProfile, fullName: data.profile.fullName });
       setSaved(true);
     } catch (error) {
