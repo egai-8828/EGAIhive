@@ -14,16 +14,13 @@ import { withTransaction } from '../src/db.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const MIGRATION_PATH = path.resolve(
-  __dirname,
-  '../../../database/migrations/001_postgres_initial.sql'
-);
+const MIGRATION_PATHS = ['001_postgres_initial.sql', '002_email_password_accounts.sql', '004_account_settings_and_conversations.sql'].map(file => path.resolve(__dirname, '../../../database/migrations/' + file));
 
 const TEST_SECRET = 'test-lambda-hmac-secret-at-least-32-chars';
 
 function createMemPool() {
   const mem = newDb();
-  let sql = fs.readFileSync(MIGRATION_PATH, 'utf8');
+  let sql = fs.readFileSync(MIGRATION_PATHS[0], 'utf8');
   sql = sql
     .replace(/DO \$\$\s*BEGIN/gi, '')
     .replace(
@@ -32,6 +29,7 @@ function createMemPool() {
     )
     .replace(/END\s*\$\$;/gi, '');
   mem.public.none(sql);
+  for (const migrationPath of MIGRATION_PATHS.slice(1)) mem.public.none(fs.readFileSync(migrationPath, 'utf8'));
   const { Pool } = mem.adapters.createPg();
   const basePool = new Pool();
 
@@ -344,4 +342,68 @@ test('Lambda repository executes reservation, OTP, admin activation, invite 3-us
   });
   assert.equal(fourth.status, 409);
   assert.equal(fourth.json.code, 'INVITE_EXHAUSTED');
+});
+
+
+test('account settings, password changes and conversations are scoped to the authenticated user', async () => {
+  const pool = createMemPool();
+  const handler = createHandler({
+    poolProvider: () => pool,
+    nonceStore: createNonceStore(),
+    getEnv: () => ({ DATABASE_LAMBDA_SECRET: TEST_SECRET }),
+  });
+  async function call(operation, payload) {
+    const response = await handler(signEvent({ operation, payload }));
+    return { status: response.statusCode, data: JSON.parse(response.body).data, body: JSON.parse(response.body) };
+  }
+  const password = 'InitialPassword!123';
+  const salt = crypto.randomBytes(16).toString('hex');
+  const passwordHash = salt + ':' + crypto.scryptSync(password, salt, 64).toString('hex');
+  const registered = await call('auth.register', { name: 'Test User', email: 'test@example.com', passwordHash });
+  assert.equal(registered.status, 200);
+  const userId = registered.data.user.id;
+
+  const savedSettings = await call('account.updateSettings', {
+    userId,
+    fullName: 'Updated User',
+    username: 'updated_user',
+    preferences: { nickname: 'Tester', theme: 'dark', know: 'I build software' },
+  });
+  assert.equal(savedSettings.status, 200);
+  assert.equal(savedSettings.data.profile.fullName, 'Updated User');
+  assert.equal(savedSettings.data.profile.username, 'updated_user');
+  assert.equal(savedSettings.data.preferences.nickname, 'Tester');
+
+  const fetchedSettings = await call('account.getSettings', { userId });
+  assert.equal(fetchedSettings.data.preferences.know, 'I build software');
+
+  const changed = await call('account.changePassword', {
+    userId, currentPassword: password, newPassword: 'ChangedPassword!456',
+  });
+  assert.equal(changed.status, 200);
+  const badChange = await call('account.changePassword', {
+    userId, currentPassword: password, newPassword: 'AnotherPassword!789',
+  });
+  assert.equal(badChange.status, 401);
+
+  const savedChat = await call('conversations.save', {
+    userId, id: 'chat_test_1', title: 'Persistent chat',
+    messages: [{ id: 'm1', role: 'user', content: 'Hello', createdAt: 1 }],
+  });
+  assert.equal(savedChat.status, 200);
+  const listed = await call('conversations.list', { userId });
+  assert.equal(listed.data.conversations.length, 1);
+  assert.equal(listed.data.conversations[0].messages[0].content, 'Hello');
+
+  const otherUser = await call('auth.register', {
+    name: 'Other User', email: 'other@example.com',
+    passwordHash: passwordHash,
+  });
+  const otherId = otherUser.data.user.id;
+  const crossUserDelete = await call('conversations.delete', { userId: otherId, id: 'chat_test_1' });
+  assert.equal(crossUserDelete.status, 200);
+  assert.equal((await call('conversations.list', { userId })).data.conversations.length, 1);
+
+  await call('conversations.clear', { userId });
+  assert.equal((await call('conversations.list', { userId })).data.conversations.length, 0);
 });
