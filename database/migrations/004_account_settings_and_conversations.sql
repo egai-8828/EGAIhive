@@ -12,8 +12,7 @@ CREATE TABLE IF NOT EXISTS user_conversations (
   title TEXT NOT NULL DEFAULT 'New chat',
   messages JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  CONSTRAINT user_conversations_messages_array CHECK (jsonb_typeof(messages) = 'array')
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_user_conversations_user_updated
