@@ -17,7 +17,7 @@ Before deploying this branch against the existing RDS database, apply all unappl
 DATABASE_URL="postgres://..." node database/migrate.mjs
 ```
 
-The migration runner automatically applies every unapplied SQL file in `database/migrations/` in filename order. Migration 002 makes legacy phone fields nullable and adds the email/password credential table. Migration 003 adds the admin-managed integration catalog and GitHub provider identifier. Neither migration deletes existing user or reservation data.
+The migration runner automatically applies every unapplied SQL file in `database/migrations/` in filename order. Migration 002 makes legacy phone fields nullable and adds the email/password credential table. Migration 003 adds the admin-managed integration catalog and GitHub provider identifier. Migration 004 adds per-account profile preferences and conversation history. These migrations do not delete existing user or reservation data.
 
 ## Environment
 - `DATABASE_LAMBDA_URL` and `DATABASE_LAMBDA_SECRET`, or `DATABASE_URL`.
@@ -32,6 +32,6 @@ npm run build
 node --test services/database-lambda/test/lambda.test.mjs
 ```
 
-The admin integration catalog is available at `/admin/integrations`; enabling a provider does not yet establish OAuth connections or activate live provider tools. See `docs/INTEGRATIONS.md` for the connector security model.
+The admin integration catalog is available at `/admin/integrations`; enabling a provider does not establish OAuth connections or activate live provider tools. User settings and conversations are persisted in PostgreSQL. Password change is supported after sign-in; password recovery email, MFA and remote session revocation require an identity/email delivery service. See `docs/INTEGRATIONS.md` for the connector security model.
 
 The Electron model endpoint is intentionally not connected in this branch. The workspace clearly indicates that live inference is pending model deployment and integration testing; it does not fabricate assistant responses.
