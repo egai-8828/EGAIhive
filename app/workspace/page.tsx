@@ -31,7 +31,8 @@ export default function WorkspacePage() {
   const router = useRouter();
   const { userToken, userProfile, setUserSession, locale, authReady, toggleLocale } = useApp();
   const ar = locale === 'ar';
-  const [chats, setChats] = useState<Chat[]>([]);\n  const [historyReady, setHistoryReady] = useState(false);
+  const [chats, setChats] = useState<Chat[]>([]);
+  const [historyReady, setHistoryReady] = useState(false);
   const [activeId, setActiveId] = useState('');
   const [input, setInput] = useState('');
   const [search, setSearch] = useState('');
