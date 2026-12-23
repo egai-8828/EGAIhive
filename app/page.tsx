@@ -1,5 +1,5 @@
-import { LandingClient } from '@/components/LandingClient';
+import { EgaiShopLanding } from '@/components/EgaiShopLanding';
 
 export default function HomePage() {
-  return <LandingClient />;
+  return <EgaiShopLanding />;
 }
