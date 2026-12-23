@@ -1,10 +1,5 @@
 import crypto from 'node:crypto';
 import { getPgPool, getSessionSecret, PoolLike } from './db';
-import {
-  LambdaClientError,
-  LambdaScope,
-  invokeDatabaseLambda,
-} from './lambda-client';
 import { executePgOperation, PgRepositoryError } from './pg-store';
 import {
   AccountStatus,
@@ -76,34 +71,22 @@ export interface PortalState {
 
 export interface StoreBackendOptions {
   pool?: PoolLike;
-  lambdaInvoker?: <T = Record<string, unknown>>(
-    operation: string,
-    payload: Record<string, unknown>,
-    scope: LambdaScope
-  ) => Promise<T>;
 }
 
 async function dispatchDbOperation<T>(
   operation: string,
   payload: Record<string, unknown>,
-  scope: LambdaScope = 'app',
   options?: StoreBackendOptions
 ): Promise<T> {
   try {
-    if (options?.lambdaInvoker) {
-      return await options.lambdaInvoker<T>(operation, payload, scope);
-    }
     if (options?.pool) {
       return (await executePgOperation(options.pool, operation, payload, process.env)) as T;
-    }
-    if (process.env.DATABASE_LAMBDA_URL?.trim()) {
-      return await invokeDatabaseLambda<T>(operation, payload, scope);
     }
     if (process.env.DATABASE_URL?.trim()) {
       return (await executePgOperation(getPgPool(), operation, payload, process.env)) as T;
     }
     throw new StoreError(
-      'Database backend is not configured. Set DATABASE_LAMBDA_URL or DATABASE_URL.',
+      'Database backend is not configured. Set DATABASE_URL.',
       503,
       'DB_NOT_CONFIGURED'
     );
@@ -111,7 +94,7 @@ async function dispatchDbOperation<T>(
     if (err instanceof StoreError) {
       throw err;
     }
-    if (err instanceof LambdaClientError || err instanceof PgRepositoryError) {
+    if (err instanceof PgRepositoryError) {
       throw new StoreError(err.message, err.status, err.code);
     }
     throw err;
@@ -123,7 +106,7 @@ export async function checkDatabaseHealth(options?: StoreBackendOptions) {
     ok: boolean;
     database: 'postgresql';
     serverTime: string;
-  }>('health', {}, 'app', options);
+  }>('health', {}, options);
 }
 
 export async function requestOtpChallenge(
@@ -185,9 +168,7 @@ export async function requestOtpChallenge(
       codeHash,
       salt,
       inviteCode: params.inviteCode?.trim().toUpperCase() || undefined,
-    },
-    'app',
-    options
+    }, options
   );
 
   const dispatch = await dispatchWhatsAppOtp(phone.e164, otpCode);
@@ -215,9 +196,7 @@ async function verifyOtpBeforeCommit(
     attempts: number;
   }>(
     'otp.getChallenge',
-    { challengeId, phoneE164, purpose },
-    'app',
-    options
+    { challengeId, phoneE164, purpose }, options
   );
 
   const isValid = verifyOtpCodeHash(
@@ -230,9 +209,7 @@ async function verifyOtpBeforeCommit(
   if (!isValid) {
     const inc = await dispatchDbOperation<{ attempts: number; remaining: number }>(
       'otp.incrementAttempts',
-      { challengeId },
-      'app',
-      options
+      { challengeId }, options
     );
     const remaining =
       typeof inc.remaining === 'number'
@@ -292,9 +269,7 @@ export async function completeReservationVerification(
       countryName: validated.phone.countryName,
       phoneE164: validated.phone.e164,
       email: validated.email,
-    },
-    'app',
-    options
+    }, options
   );
 }
 
@@ -325,9 +300,7 @@ export async function completeLoginVerification(
     {
       challengeId: params.challengeId,
       phoneE164: phone.e164,
-    },
-    'app',
-    options
+    }, options
   );
 
   const evaluation = evaluateLoginAccountStatus(user.status);
@@ -376,7 +349,7 @@ export async function getPublicInvitationDetails(
       isExhausted: boolean;
       status: 'active' | 'exhausted';
     } | null;
-  }>('invitations.getPublic', { code: normalized }, 'app', options);
+  }>('invitations.getPublic', { code: normalized }, options);
 
   return res.invitation;
 }
@@ -421,9 +394,7 @@ export async function redeemInvitationWithOtp(
       dialCode: validated.phone.dialCode,
       countryName: validated.phone.countryName,
       phoneE164: validated.phone.e164,
-    },
-    'app',
-    options
+    }, options
   );
 
   const token = signSessionToken(
@@ -449,9 +420,7 @@ export async function requireUserSession(
 
   const { user } = await dispatchDbOperation<{ user: UserRecord }>(
     'auth.requireActiveUser',
-    { userId: payload.sub },
-    'app',
-    options
+    { userId: payload.sub }, options
   );
   return user;
 }
@@ -462,9 +431,7 @@ export async function getUserPortalState(
 ): Promise<PortalState> {
   return dispatchDbOperation<PortalState>(
     'portal.getState',
-    { userId },
-    'app',
-    options
+    { userId }, options
   );
 }
 
@@ -483,9 +450,7 @@ export async function setIntegrationPreference(
   }
   return dispatchDbOperation<PortalState>(
     'portal.setIntegrationPreference',
-    { userId, provider, selected },
-    'app',
-    options
+    { userId, provider, selected }, options
   );
 }
 
@@ -500,7 +465,7 @@ export async function getAdminAuthStatus(
   }
   return dispatchDbOperation<{
     mode: 'env_passcode' | 'claimed_admin' | 'setup_required';
-  }>('admin.authStatus', {}, 'app', options);
+  }>('admin.authStatus', {}, options);
 }
 
 export async function setupFirstAdminAccount(
@@ -544,7 +509,7 @@ export async function setupFirstAdminAccount(
 
   const res = await dispatchDbOperation<{
     admin: { id: string; email: string; name: string };
-  }>('admin.setupFirst', { email, name, password }, 'app', options);
+  }>('admin.setupFirst', { email, name, password }, options);
 
   const token = signSessionToken(
     { sub: res.admin.id, role: 'admin' },
@@ -589,9 +554,7 @@ export async function loginAdminAccount(
     {
       email: params.email?.trim().toLowerCase() || undefined,
       password,
-    },
-    'app',
-    options
+    }, options
   );
 
   const token = signSessionToken(
@@ -649,9 +612,7 @@ export async function getAdminOverview(
     {
       search: filters.search ?? '',
       status: filters.status ?? 'all',
-    },
-    'admin',
-    options
+    }, options
   );
 }
 
@@ -670,9 +631,7 @@ export async function adminUpdateUserStatus(
 
   const res = await dispatchDbOperation<{ user: UserRecord }>(
     'admin.updateUserStatus',
-    { userId, status: nextStatus },
-    'admin',
-    options
+    { userId, status: nextStatus }, options
   );
   return res.user;
 }
