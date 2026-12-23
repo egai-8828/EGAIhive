@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard, Package, ShoppingCart, Users, ChartNoAxesCombined,
   Settings, Bell, Search, Plus, Pencil, Trash2, X, Menu, ArrowUpLeft,
-  TrendingUp, Clock3, CheckCircle2, Truck, CircleAlert, ImagePlus,
+  TrendingUp, CheckCircle2,
   ExternalLink, ChevronDown, Store, SlidersHorizontal
 } from 'lucide-react';
 
