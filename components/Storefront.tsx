@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Check, ChevronDown, Heart, Minus, Plus, Search, ShoppingBag, ShoppingCart, Store, Truck, X } from 'lucide-react';
+import { ArrowLeft, Check, Heart, Minus, Plus, Search, ShoppingBag, ShoppingCart, Store, Truck, X } from 'lucide-react';
 
 type Product = {
   id: number;
