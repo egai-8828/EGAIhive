@@ -29,20 +29,14 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'EGAI Hive — Your AI. Your Data. Your Choice.',
+  title: 'EGAI.SHOP — أنشئ متجرك الإلكتروني بسهولة',
   description:
-    'Early access registration and invitation portal for EGAI Hive. Reserve your spot, verify via WhatsApp, and choose your future tool integrations.',
+    'أنشئ متجرك الإلكتروني، أضف منتجاتك، وشارك رابطك مع عملائك. أدوات البيع وإدارة الطلبات في مكان واحد.',
   openGraph: {
-    title: 'EGAI Hive — Your AI. Your Data. Your Choice.',
+    title: 'EGAI.SHOP — متجرك الإلكتروني على مزاجك',
     description:
-      'One intelligent assistant. Your connected tools. Your control. Reserve your early access to EGAI Hive.',
+      'منصة لإنشاء وإدارة المتاجر الإلكترونية بروابط مستقلة وأدوات بيع سهلة.',
     type: 'website',
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'EGAI Hive — Your AI. Your Data. Your Choice.',
-    description:
-      'One intelligent assistant. Your connected tools. Your control. Reserve your early access to EGAI Hive.',
   },
 };
 
@@ -53,14 +47,14 @@ export default function RootLayout({
 }) {
   return (
     <html
-      lang="en"
-      dir="ltr"
+      lang="ar"
+      dir="rtl"
       data-scroll-behavior="smooth"
       className={`${jakarta.variable} ${ibmArabic.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
       <body
-        className="min-h-screen bg-[#050811] text-slate-100 antialiased selection:bg-blue-600/30 selection:text-white"
+        className="min-h-screen bg-[#fbfaf8] text-[#17221e] antialiased selection:bg-[#d18a43]/25 selection:text-[#173f32]"
         suppressHydrationWarning
       >
         <Providers>{children}</Providers>
