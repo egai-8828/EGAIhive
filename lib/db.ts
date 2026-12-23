@@ -56,16 +56,14 @@ export function createPgPoolConfig(connectionString: string): PoolConfig {
 }
 
 export function isDatabaseConfigured(): boolean {
-  return Boolean(
-    process.env.DATABASE_LAMBDA_URL?.trim() || process.env.DATABASE_URL?.trim()
-  );
+  return Boolean(process.env.DATABASE_URL?.trim());
 }
 
 export function getPgPool(): Pool {
   const connectionString = process.env.DATABASE_URL?.trim();
   if (!connectionString) {
     throw new Error(
-      'DATABASE_URL is not configured. Set DATABASE_LAMBDA_URL or DATABASE_URL.'
+      'DATABASE_URL is not configured.'
     );
   }
 
