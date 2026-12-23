@@ -1,4 +1,4 @@
--- EGAI Hive — Canonical PostgreSQL / AWS RDS Schema
+-- EGAI.SHOP — Canonical PostgreSQL Schema
 -- Includes all 9 core tables with consistent TIMESTAMPTZ timestamps.
 -- Safe and idempotent; never inserts demo users or deletes existing data.
 
