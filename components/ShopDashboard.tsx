@@ -85,7 +85,7 @@ export function ShopDashboard() {
           <span className="hidden text-xs font-semibold text-[#839087] sm:block">لوحة تحكم التاجر</span>
         </div>
         <div className="flex items-center gap-3">
-          <a href="/" className="hidden items-center gap-2 rounded-xl border border-[#e7ebe4] px-3 py-2 text-xs font-bold text-[#526158] hover:bg-[#f6f7f4] sm:flex"><ExternalLink size={14}/> عرض المتجر</a>
+          <a href="/store/ahmed" className="hidden items-center gap-2 rounded-xl border border-[#e7ebe4] px-3 py-2 text-xs font-bold text-[#526158] hover:bg-[#f6f7f4] sm:flex"><ExternalLink size={14}/> عرض المتجر</a>
           <button className="relative rounded-xl p-2.5 text-[#64736a] hover:bg-[#f4f6f1]" aria-label="الإشعارات"><Bell size={19}/><span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#d18a43] ring-2 ring-white"/></button>
           <div className="flex items-center gap-2 border-r border-[#e8ebe5] pr-3"><span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f3e8d9] text-sm font-black text-[#956331]">أ</span><div className="hidden sm:block"><p className="text-xs font-extrabold">أحمد محمد</p><p className="text-[10px] text-[#8b978f]">مالك المتجر</p></div><ChevronDown size={14} className="hidden text-[#89958d] sm:block"/></div>
         </div>
