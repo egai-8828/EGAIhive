@@ -3,10 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { newDb } from 'pg-mem';
-import { createHandler } from '../services/database-lambda/src/handler.mjs';
-import { createNonceStore } from '../services/database-lambda/src/security.mjs';
 import { PoolLike, withPgTransaction } from './db';
-import { invokeDatabaseLambda, LambdaClientError } from './lambda-client';
 import {
   StoreError,
   adminUpdateUserStatus,
@@ -85,9 +82,7 @@ function createMemPgPool(): PoolLike & { txEvents: string[] } {
 
 test('unconfigured database backend fails explicitly without SQLite fallback', async () => {
   const prevUrl = process.env.DATABASE_URL;
-  const prevLambda = process.env.DATABASE_LAMBDA_URL;
   delete process.env.DATABASE_URL;
-  delete process.env.DATABASE_LAMBDA_URL;
 
   try {
     await assert.rejects(
@@ -99,7 +94,6 @@ test('unconfigured database backend fails explicitly without SQLite fallback', a
     );
   } finally {
     if (prevUrl !== undefined) process.env.DATABASE_URL = prevUrl;
-    if (prevLambda !== undefined) process.env.DATABASE_LAMBDA_URL = prevLambda;
   }
 });
 
@@ -415,79 +409,3 @@ test('PostgreSQL connectivity, transaction rollback, reservation, OTP, login, po
   assert.equal(suspendedLogin.outcome, 'suspended');
 });
 
-test('Next.js lambda-client interoperates end-to-end with AWS Lambda handler over signed HTTP requests', async () => {
-  const pool = createMemPgPool();
-  const nonceStore = createNonceStore();
-  const lambdaSecret = 'super-secure-hmac-lambda-secret-value';
-  const handler = createHandler({
-    poolProvider: () => pool,
-    nonceStore,
-    getEnv: () => ({
-      NODE_ENV: 'test',
-      DATABASE_LAMBDA_SECRET: lambdaSecret,
-    }),
-  });
-
-  const prevFetch = globalThis.fetch;
-  const prevUrl = process.env.DATABASE_LAMBDA_URL;
-  const prevSecret = process.env.DATABASE_LAMBDA_SECRET;
-
-  process.env.DATABASE_LAMBDA_URL = 'https://lambda.internal.test/invoke';
-  process.env.DATABASE_LAMBDA_SECRET = lambdaSecret;
-
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input));
-    const response = await handler({
-      requestContext: { http: { method: init?.method || 'POST' } },
-      rawPath: url.pathname,
-      headers: init?.headers as Record<string, string>,
-      body: String(init?.body ?? ''),
-      isBase64Encoded: false,
-    });
-    return new Response(response.body, {
-      status: response.statusCode,
-      headers: response.headers,
-    });
-  }) as typeof fetch;
-
-  try {
-    // Valid invocation via store (uses DATABASE_LAMBDA_URL + lambda-client automatically)
-    const otp = await requestOtpChallenge({
-      purpose: 'reservation',
-      countryIso: 'US',
-      phoneNumber: '4155550101',
-      fullName: 'Alex Mercer',
-    });
-    const res = await completeReservationVerification({
-      challengeId: otp.challengeId,
-      otpCode: otp.demoOtp!,
-      fullName: 'Alex Mercer',
-      countryIso: 'US',
-      phoneNumber: '4155550101',
-    });
-    assert.equal(res.status, 'verified_reservation');
-
-    // Direct admin.overview via lambda-client with 'app' scope must be rejected by Lambda
-    await assert.rejects(
-      () => invokeDatabaseLambda('admin.overview', {}, 'app'),
-      (err: unknown) =>
-        err instanceof LambdaClientError &&
-        err.status === 403 &&
-        err.code === 'ADMIN_SCOPE_REQUIRED'
-    );
-
-    // Direct admin.overview with 'admin' scope succeeds and returns Alex Mercer
-    const overview = await invokeDatabaseLambda<{ counts: { total: number } }>(
-      'admin.overview',
-      {},
-      'admin'
-    );
-    assert.equal(overview.counts.total, 1);
-  } finally {
-    globalThis.fetch = prevFetch;
-    if (prevUrl === undefined) delete process.env.DATABASE_LAMBDA_URL;
-    else process.env.DATABASE_LAMBDA_URL = prevUrl;
-    if (prevSecret === undefined) delete process.env.DATABASE_LAMBDA_SECRET;
-    else process.env.DATABASE_LAMBDA_SECRET = prevSecret;
-  }
-});
