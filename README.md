@@ -1,52 +1,45 @@
-# EGAI Hive — Early Access & Invitation Portal
+# EGAI.SHOP
 
-> **Tagline:** Your AI. Your Data. Your Choice.
+واجهة منصة لإنشاء المتاجر الإلكترونية وإدارتها، مبنية باستخدام Next.js وTypeScript وTailwind CSS.
 
-This Next.js (App Router) + TypeScript application implements the **EGAI Hive Early Access & Invitation Portal**, strictly scoped to:
-1. Public bilingual landing page (English LTR + Arabic RTL)
-2. Early access reservation with WhatsApp 6-digit OTP verification
-3. Gated login page (`activated`, `verified_reservation`/`pending_reservation`, `suspended`)
-4. Activated User Portal (future integration preferences + strict 3-slot personal invitation link)
-5. Direct invitation landing & registration (`/invite/[code]`)
-6. Protected Admin Console (`/admin`)
+## الوضع الحالي
 
----
+- صفحة تعريفية بالمنصة.
+- لوحة تحكم تاجر تجريبية.
+- واجهة متجر تجريبية على المسار `/store/[slug]`.
+- سلة مشتريات وCheckout تجريبي يعملان داخل المتصفح.
+- بيانات منتجات المتجر التجريبي تُقرأ من `localStorage` على نفس المتصفح.
 
-## Project Structure
+> هذه نسخة واجهات وتجربة Frontend. الطلبات لا تُحفظ على خادم، ولا توجد بوابة دفع أو قاعدة بيانات متصلة بواجهة المتجر حتى الآن.
 
-- `app/` — Next.js App Router pages & REST API route handlers (`app/api/*`)
-- `lib/` — Domain logic (`domain.ts`), PostgreSQL & Lambda transport (`db.ts`, `lambda-client.ts`, `pg-store.ts`, `store.ts`), WhatsApp Cloud API adapter (`whatsapp.ts`), and i18n dictionary
-- `database/` — Canonical PostgreSQL DDL (`schema.sql`), repeatable migrations (`migrations/001_postgres_initial.sql`, `migrate.mjs`), and AWS deployment guide (`RDS-DEPLOYMENT.md`)
-- `services/database-lambda/` — Standalone Node.js 22 AWS Lambda database service for private RDS VPC access
+## تشغيل المشروع محلياً
 
----
+يتطلب Node.js بإصدار حديث.
 
-## Setup & Environment Variables
+```bash
+npm install
+npm run dev
+```
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
+افتح `http://localhost:3000`.
 
-2. Configure environment variables (see `.env.example` for all placeholders):
-   - **Database (required — no SQLite fallback):**
-     - `DATABASE_LAMBDA_URL` + `DATABASE_LAMBDA_SECRET` *(recommended for Amplify SSR -> VPC Lambda -> RDS)*, **or**
-     - `DATABASE_URL` *(direct PostgreSQL connection string for local dev or direct VPC access)*
-   - `SESSION_SECRET` *(recommended >= 32 chars)* — Persistent HMAC key for OTP hashing and session tokens.
-   - `ADMIN_PASSCODE` *(optional)* — Fixed admin passcode; when unset, `/admin` offers a one-time First-Run Admin Setup stored in `admin_users`.
-   - `WHATSAPP_CLOUD_API_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_NAME` *(optional)* — Meta WhatsApp Cloud API credentials. When unset, OTP flows run in clearly labeled **Development / Demo Mode**.
+## الصفحات
 
-3. Apply PostgreSQL migrations:
-   ```bash
-   DATABASE_URL="postgres://..." node database/migrate.mjs
-   ```
+- `/` — الصفحة الرئيسية.
+- `/dashboard` — لوحة التاجر.
+- `/store/ahmed` — متجر تجريبي.
 
-4. Run verification checks:
-   ```bash
-   npx tsc --noEmit
-   npx --yes tsx --test lib/domain.test.ts lib/store.test.ts
-   node --test services/database-lambda/test/lambda.test.mjs
-   npm run build
-   ```
+## متغيرات البيئة
 
-See `database/RDS-DEPLOYMENT.md` and `services/database-lambda/README.md` for full AWS RDS, VPC, and Lambda deployment instructions.
+انسخ `.env.example` إلى `.env.local` عند الحاجة. بعض واجهات API القديمة الخاصة بالبوابة تحتاج `DATABASE_URL` و`SESSION_SECRET` لتعمل؛ واجهة المتجر التجريبية ولوحة التاجر المحلية لا تحتاجان قاعدة بيانات.
+
+## فحوصات المشروع
+
+```bash
+npx tsc --noEmit
+npm run build
+```
+
+## الاستضافة والنشر
+
+هذا المستودع مخصص لحفظ وتطوير الكود. لا يحتوي المشروع على إعداد نشر تلقائي أو ربط استضافة مع AWS / Amazon أو مزود استضافة آخر.
